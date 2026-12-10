@@ -164,11 +164,13 @@
    *   text      the child's text size, 1 to 2 (100% to 200%)
    *   lineEm    how wide this walk's widest question is, in its own font size
    *   room      what the place needs (STREET, one of ADVENTURES, or INSIDE)
+   *   least     the question's least size in px, or 0: a younger walk's question is never smaller than today's (task 9.1 of
+   *             plans/329-pm-look-and-games.md), unless the sign is too narrow for its widest fact on one line
    *   step      from sizeSteps: { most, words } the biggest question and the words' size on an iPad, or { small } for an
    *             iPhone's sizes in a window big enough for an iPad's
    * `wide` (wider than tall) puts the keys on a hedge at the right; otherwise they are on the grass under the street.
    */
-  function sizesAcross({ W, H, safe, text, lineEm, room }, { most = 88, words = 26 * text, small = false } = {}) {
+  function sizesAcross({ W, H, safe, text, lineEm, room, least = 0 }, { most = 88, words = 26 * text, small = false } = {}) {
     const { big = 1, words: wordier = 1, frame = false, keys = { phone: 290, tablet: 380, part: 0.44 } } = room;
     const phone = small || Math.min(W, H) < 600, wide = W > H;
     const side = phone ? 14 : 28;
@@ -184,7 +186,9 @@
     const inner = signW - 2 * (phone ? 10 : 16) - 8;           // inside the sign's edge and its own margin
     // The question does not grow with the text, since it is already the biggest thing there is; a long one
     // (99 × 20 = 1980) gives way to the sign's width.
-    const question = Math.floor(Math.min((phone ? (wide ? 42 : 54) : most) * big, inner / lineEm));
+    // A younger walk's floor (least) is today's question, which only the sign's width may take it under (the owner's pick of
+    // 2026-12-09: a question wider than the sign is smaller, on one line). With least 0 this is the older walk's size.
+    const question = Math.floor(Math.min(Math.max((phone ? (wide ? 42 : 54) : most) * big, Math.ceil(least)), inner / lineEm));   // today's 52.8 is 53, not 52
     // The small tag, "12 to ask back", hangs from near the bar's right end (look.css) and grows to the left: its 7 em, its
     // edge and margins (20), and a little air have to stop short of the Quit button.
     // Larger words give way between 100% and 130% text, all of it by then: the setting makes them bigger still, and they never get smaller.
@@ -276,6 +280,34 @@
     return Object.assign({}, keys, { phone, wide, top, foot, signX: a.signX, signY, boardW, boardH, signEnd, px, cell, dots: k, todayFits, grass, pageH, streetW, scale });
   }
 
+  /**
+   * The younger walk's keys (task 9.1 of plans/329-pm-look-and-games.md, as task 9.0 drew them and the owner picked on
+   * 2026-12-09): where the look's keypad stands, three across from the foot of its key area up, number tiles 0 to 5 at level 5
+   * and 0 to 10 at level 10, and four keys two by two at level 20, as today. The area is sizesDown's four rows, so the keys'
+   * foot and width stay put from one level to the next (the design review of task 9.0).
+   *   W, safe     the window and what the device covers
+   *   count       6 or 11 number tiles, or 4 choices
+   *   today       { w, h }: today's younger key in this window and text size. No key is smaller, nor under 44
+   *   a, s        sizesAcross's and sizesDown's answers for the window
+   *   sign        { right, bottom }: where the sign ends
+   * Each key is today's or the look's, whichever is larger. A row wider than the area (today's keys are wider than the look's
+   * slots on every window held sideways) keeps 12 from the window's right edge and reaches left past the hedge's edge; where
+   * that would meet the sign, the keys start under it instead. Rows that do not fit the area start at its top and the page
+   * grows, so they never stand over the street and Leo. Returns { across, rows, keyW, keyH, gap, x, y, rowW, foot, pageH }.
+   */
+  function pmWalkKeys({ W, safe, count, today }, a, s, sign) {
+    const across = count === 4 ? 2 : 3, rows = Math.ceil(count / across), gap = a.gap;
+    const keyH = Math.max(KEY_LEAST, s.key, today.h);
+    const keyW = Math.max(KEY_LEAST, today.w, (a.keysW - gap * (across - 1)) / across);
+    const rowW = across * keyW + (across - 1) * gap;
+    const x = Math.min(a.keysX + (a.keysW - rowW) / 2, W - safe.r - 12 - rowW);
+    const area = 4 * s.key + 3 * gap, need = rows * keyH + (rows - 1) * gap;
+    let y = need <= area + 0.5 ? s.keysY + area - need : s.keysY;
+    if (x < sign.right + 8 && y < sign.bottom + 8) y = sign.bottom + gap;
+    const foot = y + need;
+    return { across, rows, keyW, keyH, gap, x, y, rowW, foot, pageH: Math.max(s.pageH, Math.ceil(foot + Math.max(safe.b, 14) + 6)) };
+  }
+
   /** Whether what grows beside the keys is clear of them, so that nothing is half behind one. It is so on a tablet held upright, until large text makes the place small. */
   const keysClear = (across, scale, room) => !across.wide && across.keysW / 2 <= (room.beside || 0) * scale;
 
@@ -285,10 +317,14 @@
    *   room      what the place needs, as above. `low` is how much of its `up` there has to be height for: all of it, where
    *             the room does not say. `up` still says how big things are drawn where there is height for them
    *   below     whether the small tags have a row of their own under the round button (a timed run's two, at large text)
+   *   rows      how many rows of keys the key area holds: 4, the number keypad's, unless told otherwise. A younger walk's keys
+   *             stand in this area from its foot up (task 9.1 of plans/329-pm-look-and-games.md)
+   *   keyLeast  the least a key may be, or 0: a younger walk's keys are never smaller than today's in this window and text
+   *             size. A key this tall that no longer fits makes the page longer, as anything else that does not fit does
    * The keys give way first, from their full height to 48. If Leo would still be smaller than the website draws him, the
    * page is made taller than the window and scrolls (pageH), and nothing is cut off.
    */
-  function sizesDown({ W, H, safe, signH, pictureH, room, below = false }, across) {
+  function sizesDown({ W, H, safe, signH, pictureH, room, below = false, rows = 4, keyLeast = 0 }, across) {
     const { phone, wide, round, gap, streetW } = across;
     const top = safe.t + (phone ? (wide ? 10 : 4) : 12);
     // The gap over the sign holds the small tag, "2 to ask back", which hangs from 10 px under the middle of the bar.
@@ -298,29 +334,29 @@
     const foot = Math.max(safe.b, 14) + 6;                     // under the last key, clear of the home line
     const least = scaleToday(W, H), most = streetW / room.across;
     const roomFor = (k) => k * (room.up + FEET) + 6, leastRoom = least * (low + FEET) + 6;
-    const padH = (key, picture) => 4 * key + 3 * gap + (picture ? pictureH + gap : 0);
+    const padH = (key, picture) => rows * key + (rows - 1) * gap + (picture ? pictureH + gap : 0);
     if (wide) {
       // The grass is only a strip under the road here, so most of it gives way before anything a child reads does.
       const keysY = signY + (phone ? 14 : 24), grass = Math.max(phone ? 14 : 40, Math.min(phone ? 24 : 96, Math.floor(H - signEnd - leastRoom)));
       const left = (key) => H - keysY - foot - padH(key, true);
       const picture = pictureH > 0 && left(KEY_SMALL) >= 0;
-      const key = Math.max(KEY_LEAST, Math.floor((H - keysY - foot - padH(0, picture)) / 4));
+      const key = Math.max(KEY_LEAST, keyLeast, Math.floor((H - keysY - foot - padH(0, picture)) / rows));
       const pageH = Math.ceil(Math.max(H, keysY + padH(key, picture) + foot, signEnd + leastRoom + grass));
       const scale = Math.max(least, Math.min(most, (pageH - grass - signEnd - 6) / (room.up + FEET)));
       return { top, signY, signEnd, keysY, key, grass, picture, pageH, scale };
     }
     const grassFor = (key, picture) => 22 + padH(key, picture) + foot;
     const scaleFor = (key, picture, up = room.up) => Math.min(most, (H - grassFor(key, picture) - signEnd - 6) / (up + FEET));
-    let key = phone ? 56 : 78;
+    let key = Math.max(phone ? 56 : 78, keyLeast);
     // The picture only takes room nothing else wants: with it the street is as big as without it. Indoors it is worth a
     // smaller Leo, since nothing happens to him there, and it is in Practice that a child learns to press Go.
     const picture = pictureH > 0 && scaleFor(key, true) >= (frame ? least : Math.max(least, scaleFor(key, false)));
     // Leo as big as the width allows, or keys at their full size: the keys come first, down to the website's own Leo.
-    while (key > KEY_SMALL && scaleFor(key, picture, low) < least) key -= 1;
+    while (key > Math.max(KEY_SMALL, keyLeast) && scaleFor(key, picture, low) < least) key -= 1;
     // A window much taller than it is wide (an iPad's narrow ones) has sky to spare over the tallest climb. Some of it
     // goes to the keys, so the sign is not on posts half the window long.
     const spare = H - grassFor(key, picture) - signEnd - roomFor(most) - 120;
-    if (spare > 0) key = Math.min(84, key + Math.floor(spare / 8));
+    if (spare > 0) key = Math.max(keyLeast, Math.min(84, key + Math.floor(spare / 8)));
     const grass = grassFor(key, picture);
     const pageH = Math.ceil(Math.max(H, signEnd + leastRoom + grass));
     const scale = Math.max(least, Math.min(most, (pageH - grass - signEnd - 6) / (room.up + FEET)));
@@ -2661,6 +2697,10 @@
    * it goes. tests/pm-said-words.test.js holds both to the younger gate. Steps 4 and 5 give them to the arrow.
    */
   const YOUNGER_BACK = Object.freeze({ home: "Home", round: "Back to Plus and Minus" });
+  /* A notch on a younger walk's bar where a stop ends (task 9.1, question 14 C): 4 points of ink across the bar, standing 6 out
+     each side of it, with a 2 point white edge so it reads 3 to 1 or more on the bar's green fill too (the accessibility review of
+     task 9.0). Its place along the bar is look.css's, from --look-at. */
+  const NOTCH = '<svg viewBox="0 0 8 40" preserveAspectRatio="none" focusable="false"><rect x="2" y="2" width="4" height="36" rx="2" fill="#17202b" stroke="#ffffff" stroke-width="4" paint-order="stroke"/></svg>';
 
   /* The drawn hand (task 5.4 of plans/329-pm-look-and-games.md), as task 5.0 drew it: a pale blue glove pointing up, 62
      wide for 82 tall. The three short lines at the fingertip show only during its one tap (look.css). */
@@ -2739,7 +2779,7 @@
     return null;
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { doneColor, doneSvg, litSvg, DONE, YOUNGER_BACK, handPlace, handPlaceIn, insideShape, LEAST_HAND, countSizes, pmPlaySizes, tagSizes, TAG, CAP_LEAST, wakeSizes, wakeStep, wakeDigit, DASH_WINDOWS, dashBoard, dashKind, dashWindow, dashWords, dashSweater, movieSizes, movieOf, MOVIES, nounsOf, rowsOf, glued, fitting, breaks, STORY_ROWS, unbroken, lineSizes, pmBalloonSizes, pmLineSizes, pmSign, pmBack, pmRing, pmAgainSize, washersAt, PEG, LEAST_FACT, balloonSizes, ROOFS, BALLOON, PULL, ASK_LEAST, RIM, askEms, blanketSizes, readySizes, GROUPS, tableWays, boardSizes, chartSizes, wallSizes, DIGIT, CLOSE, NUMBER_LEAST, roadPlan, dogBoxes, KERB, TUCK, FLYING, scaleToday, sizeSteps, sizesAcross, sizesDown, keysClear, wholePieces, STREET, ADVENTURES, INSIDE, PIECES, FRAME, FEET, KEY_LEAST, KEY_SMALL };
+  if (typeof module !== "undefined" && module.exports) module.exports = { pmWalkKeys, doneColor, doneSvg, litSvg, DONE, YOUNGER_BACK, handPlace, handPlaceIn, insideShape, LEAST_HAND, countSizes, pmPlaySizes, tagSizes, TAG, CAP_LEAST, wakeSizes, wakeStep, wakeDigit, DASH_WINDOWS, dashBoard, dashKind, dashWindow, dashWords, dashSweater, movieSizes, movieOf, MOVIES, nounsOf, rowsOf, glued, fitting, breaks, STORY_ROWS, unbroken, lineSizes, pmBalloonSizes, pmLineSizes, pmSign, pmBack, pmRing, pmAgainSize, washersAt, PEG, LEAST_FACT, balloonSizes, ROOFS, BALLOON, PULL, ASK_LEAST, RIM, askEms, blanketSizes, readySizes, GROUPS, tableWays, boardSizes, chartSizes, wallSizes, DIGIT, CLOSE, NUMBER_LEAST, roadPlan, dogBoxes, KERB, TUCK, FLYING, scaleToday, sizeSteps, sizesAcross, sizesDown, keysClear, wholePieces, STREET, ADVENTURES, INSIDE, PIECES, FRAME, FEET, KEY_LEAST, KEY_SMALL };
   if (typeof window === "undefined") return;   // the tests read the sums above and stop here
 
   const G = window.GamesCore, ART = window.TTG_LOOK_ART, BODY = document.body, ROOT = document.documentElement;
@@ -2873,7 +2913,10 @@
       house.link.className = "look-house";
       roof.innerHTML = ART.home.roof;
       roof.setAttribute("aria-hidden", "true");   // the link's own name says the fact, in words
-      roof.append(span("look-fact", house.fact));
+      // The fact is words, or (the Fractions house, Issue #358) a node: a fraction stacked.
+      const fact = span("look-fact", typeof house.fact === "string" ? house.fact : "");
+      if (typeof house.fact !== "string") fact.append(house.fact);
+      roof.append(fact);
       plate.append(span("look-name", house.name), span("look-note", house.note));
       step.append(span("look-window", ART.home.window, true), span("look-door", ART.home.door, true), span("look-window", ART.home.window, true));
       wall.append(plate, house.picture, step);
@@ -2881,6 +2924,7 @@
       return [drawing("look-tree", ART.tree), ...(i ? [drawing("look-fence", ART.fence)] : []), ...(i === houses.length - 1 ? [drawing("look-tree look-last", ART.tree)] : []), house.link];
     }));
     list.style.setProperty("--look-n", String(houses.length));
+    list.classList.toggle("look-even", houses.length % 2 === 0);
     air.append(drawing("look-far", ART.hills(LIGHT)), sign, list);
     round(diploma, ART.medal);
     round(chart, ART.grid);
@@ -2894,12 +2938,84 @@
     street.append(air, diploma, chart, ground, lawn);
 
     let watch = null, unpaint = null;
+    /**
+     * How much room each house's name has on its plate: the most it spills over (px, none when it fits) and the least share of
+     * its room it takes. The ink is measured, not the box: a word does not wrap, so a name wider than its plate runs out of it.
+     */
+    function nameRoom() {
+      let short = 0, ratio = Infinity;
+      for (const plate of list.querySelectorAll(".look-plate")) {
+        const edge = parseFloat(getComputedStyle(plate).borderLeftWidth) + 2;
+        const room = plate.getBoundingClientRect().width - 2 * edge;
+        const r = document.createRange();
+        r.selectNodeContents(plate.querySelector(".look-name"));
+        const ink = r.getBoundingClientRect().width;
+        short = Math.max(short, ink - room);
+        ratio = Math.min(ratio, room / ink);
+      }
+      return { short, ratio };
+    }
+
+    /**
+     * Four houses in one row (the owner's pick A2, Issue #358): "Fractions" is the longest word on the row and cannot wrap, so
+     * at the look's size it is wider than an iPhone's house. First all four are made a quarter of the row and their names are
+     * sized alike to fit, to no less than 13 px and four fifths of the look's size (so large text stays large). Where that is not
+     * enough (an iPhone SE, larger text on an iPhone), the houses widen by the shortfall instead, all alike, and the row slides.
+     * Three houses are as ever. Starts from the look's own sizes each time, so the answer follows the window and the text size.
+     */
+    function fitNames() {
+      list.classList.remove("look-four", "look-fitted", "look-wider");
+      list.style.removeProperty("--look-name-fit");
+      list.style.removeProperty("--look-house-min");
+      if (houses.length < 4) return;
+      list.classList.add("look-four");
+      if (nameRoom().short <= 0) return;
+      // A plate is as wide as its words, so it narrows as the names shrink: the size is found in half-pixel steps, measured
+      // each time, not worked out once from a ratio.
+      const look = parseFloat(getComputedStyle(list.querySelector(".look-name")).fontSize), least = Math.max(13, 0.8 * look);
+      list.classList.add("look-fitted");
+      for (let size = Math.floor(look * nameRoom().ratio * 2) / 2; size >= least; size -= 0.5) {
+        list.style.setProperty("--look-name-fit", size + "px");
+        if (nameRoom().short <= 0) return;
+      }
+      // Too small: the names keep the look's size (held, since it grows with a house's width), and the houses widen instead.
+      list.style.setProperty("--look-name-fit", look + "px");
+      list.classList.remove("look-four");
+      list.classList.add("look-wider");
+      // A house's padding grows with it, so a house wider by the shortfall gives its plate a little less than that: widen and
+      // measure again, a few times at most, until the name fits.
+      let want = list.querySelector(".look-house").getBoundingClientRect().width;
+      for (let i = 0; i < 4; i++) {
+        const { short } = nameRoom();
+        if (short <= 0) break;
+        want = Math.ceil(want + short / 0.9 + 1);
+        list.style.setProperty("--look-house-min", want + "px");
+      }
+    }
+
+    /** The row laid out again, and a house in the keyboard's focus brought back to the middle. */
+    function again() {
+      center();
+      if (list.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+
+    const PEEK = 16;   // px of the next house that must show at each side of a row that slides, so it reads as one that slides
+
     /** Where the houses do not all fit, start with the middle one in the middle, so the houses beside it show at both edges. */
     function center() {
+      fitNames();
       const first = list.firstChild.getBoundingClientRect(), last = list.lastChild.getBoundingClientRect(), edges = getComputedStyle(list);
       const room = list.clientWidth - parseFloat(edges.paddingLeft) - parseFloat(edges.paddingRight);
-      list.classList.toggle("look-slides", last.right - first.left > room + 1);
+      const slides = last.right - first.left > room + 1;
+      list.classList.toggle("look-slides", slides);
       list.scrollLeft = (list.scrollWidth - list.clientWidth) / 2;
+      // Four houses have two in the middle. Where the two cannot both be whole with a little of the next house showing at
+      // each side, the row starts on the first of them instead, whole and in the middle, so a child never meets two halves.
+      const kids = [...list.children], a = Math.floor((kids.length - 1) / 2), z = Math.ceil((kids.length - 1) / 2);
+      if (slides && a !== z) {
+        const at = (n) => n.getBoundingClientRect(), pair = at(kids[z]).right - at(kids[a]).left;
+        if (pair + 2 * PEEK > list.clientWidth) list.scrollLeft += (at(kids[a]).left + at(kids[a]).right) / 2 - (at(list).left + at(list).right) / 2;
+      }
     }
     // A browser thinks a house is in view when a part of it is, so the keyboard's house is brought to the middle here. Only
     // the keyboard's: a tap on a house at the edge must not move it from under the finger.
@@ -2910,15 +3026,14 @@
         unpaint = paint("look-home", LIGHT);
         // The window turning and the text size change what fits, and no one event tells of both. A house in the keyboard's
         // focus is then brought back to the middle.
-        watch = new ResizeObserver(() => {
-          center();
-          if (list.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: "nearest", inline: "center" });
-        });
+        watch = new ResizeObserver(again);
         watch.observe(list);
         for (const item of list.children) watch.observe(item);
         center();
+        // The names are fitted by measuring their letters (fitNames): letters that arrive later are measured again.
+        if (document.fonts) document.fonts.addEventListener("loadingdone", again);
       },
-      leave() { watch.disconnect(); unpaint(); }
+      leave() { if (document.fonts) document.fonts.removeEventListener("loadingdone", again); watch.disconnect(); unpaint(); }
     };
   }
 
@@ -3290,32 +3405,75 @@
    *   scene, end            for a later place's own map (step 2 of plans/284-app-look.md): its scene, whose land it is, and what
    *                         its road ends at: { name, said }, the words on that sign and the sentence read there. Such a map
    *                         has no spots and no places, and `park` is who was met there
+   *   younger               null, or Plus and Minus's map (task 8.1 of plans/329-pm-look-and-games.md, question 10 B and the
+   *                         drawings of task 8.0): the same road, a number on each plate in place of a name, a tick over a walked
+   *                         house in place of stars, and no word anywhere but the round arrow's tag. { level, go, hint, corner,
+   *                         here, at }:
+   *       level   the level row (app.js pmLevelRow), put in the sign, which is read only: Leo, a paw print for each walk, the
+   *               facts bar. The sign's own tag and line are not drawn, and its heading is only heard
+   *       go      { link, leo } the one yellow key, on the lawn, named by app.js: Leo and the arrow. Null where the plate is not
+   *       hint    { link, frame, num } the small white key beside it, or null where the level 10 hint does not apply
+   *       corner  the picture in the right corner's round button (a place's way back to Leo's map), or null: Leo's map has no
+   *               dog's page on this side, so that corner holds no link at all (`dog.link` is null then)
+   *       here    whether the next walk is on this map's own road. If it is not, Leo stands under the key of the place the go
+   *               key walks to (`at`, its index in `places`) in place of at a house
+   *       A place's `closed` is only whether it is closed, and its `name` is not drawn: the key is the place's picture, and a
+   *       closed one holds the padlock on a white badge. The go key and the hint come straight after the sign in the order the
+   *       page is read and tabbed in, and are laid on the lawn by look.css. A closed place that is asked is rung and shaken as
+   *       the older map's is, but nothing is written on the sign: app.js says its sentence through the live region.
    * The order in the page is the order it is read and tabbed in: Back, the sign, the dog, the streets, the spots, the
    * places. look.css puts the places at the top. A later place's end is after its streets, in the same list. Returns the nodes for show(), `up` to call once they are in the page,
    * `leave`, and `tell(node, says, streets)`: a closed thing was asked, and its answer goes on the sign.
    */
-  function map({ heading, tag, line, back, dog, streets, spots = [], places = [], park, answers = [], scene = "", end = null }) {
-    const LAND = ART.lands[scene] || null, flying = scene === "sky";
+  function map({ heading, tag, line, back, dog, streets, spots = [], places = [], park, answers = [], scene = "", end = null, younger = null }) {
+    const LAND = ART.lands[scene] || null, flying = scene === "sky", Y = Boolean(younger);
     const page = document.createElement("div"), land = document.createElement("div"), lawn = document.createElement("div"), far = document.createElement("div");
     const words = document.createElement("p"), way = drawing("look-way"), crowd = LAND ? null : drawing("look-crowd", ART.map.park(park)), walker = drawing("look-walker");
     page.className = "look-hood";
     words.className = "look-line";
     words.textContent = line;
 
-    round(dog.link, "");
-    const face = dog.link.querySelector(".look-round");
-    face.classList.add("look-dogface");
-    Object.assign(face.dataset, { coat: dog.leo.dataset.coat, level: dog.leo.dataset.level });
-    // A Top Dog's crown is over his head, so his picture starts higher.
-    face.append(faceOf(dog.leo.firstChild, dog.leo.dataset.level === "4" ? "54 -8 46 54" : "54 2 46 46"));
-    const head = topRow(heading, back, { tag, line: words, more: dog.link }), sign = head.querySelector(".look-sign");
+    let more = dog.link;
+    if (Y && !more) {
+      // Leo's map on the younger side has no dog's page to go to: its corner is kept, so the sign stays in the middle, and holds
+      // no link at all (a link with no name reached VoiceOver in the drawing), only a round box nobody sees.
+      more = document.createElement("div");
+      more.className = "look-corner look-empty";
+      more.setAttribute("aria-hidden", "true");
+      more.append(span("look-round", "", true));
+    } else {
+      round(dog.link, "");
+      const face = dog.link.querySelector(".look-round");
+      if (Y) {
+        // A place's way back to Leo's map: the folded map, named by app.js and heard as "Leo's map". It has no tag on this side.
+        face.append(younger.corner);
+        dog.link.querySelector(".look-tag").remove();
+      } else {
+        face.classList.add("look-dogface");
+        Object.assign(face.dataset, { coat: dog.leo.dataset.coat, level: dog.leo.dataset.level });
+        // A Top Dog's crown is over his head, so his picture starts higher.
+        face.append(faceOf(dog.leo.firstChild, dog.leo.dataset.level === "4" ? "54 -8 46 54" : "54 2 46 46"));
+      }
+    }
+    const head = topRow(heading, back, { tag, line: words, more }), sign = head.querySelector(".look-sign");
+    if (Y) {
+      // The heading is heard and not seen, and so are the sign's tag and line, which the layout below measures to choose where the
+      // sign goes (beside the corners or under them), so they are kept as one space each and hidden by look.css. The sign holds the
+      // level row instead, after the heading: read only, so it is no key.
+      heading.classList.add("sr-only");
+      for (const n of sign.querySelectorAll(".look-side, .look-line")) n.setAttribute("aria-hidden", "true");
+      words.after(younger.level);
+    }
 
     const GO = () => span("look-go", ART.map.arrow, true), LOCK = () => span("look-lock", ART.map.lock, true);
     const stops = streets.map((street, i) => {
       const pic = span("look-stop-pic", (LAND ? LAND.stop : ART.map.house)(i), true), plate = span("look-press look-nameplate", "");
-      if (street.stars !== null) pic.append(span("look-tag look-won", [0, 1, 2].map((n) => ART.map.star(n < street.stars)).join(""), true));
-      plate.append(span("look-name", street.name), ...(street.next ? [GO()] : []));
-      plate.classList.toggle("look-next", street.next);
+      // The older side's stars are, on the younger side, one tick: done, as a right answer and a found card are in the look.
+      if (street.stars !== null) pic.append(span("look-tag look-won", Y ? PM_TICK : [0, 1, 2].map((n) => ART.map.star(n < street.stars)).join(""), true));
+      // The younger side's plates are white keys with a numeral (street.name): none is yellow, since the go key is the page's one
+      // yellow thing, and none has the arrow. The house up next is still `look-here`, for Leo.
+      plate.append(span("look-name", street.name), ...(street.next && !Y ? [GO()] : []));
+      plate.classList.toggle("look-next", street.next && !Y);
       pic.classList.toggle("look-here", street.next);
       street.link.className = "look-stop";
       street.link.replaceChildren(pic, plate);
@@ -3353,26 +3511,50 @@
       const { edge, tuft } = ART.scenes[scene].ground;
       page.dataset.land = scene;
       lawn.append(...(LAND.below ? [drawing("look-below", LAND.below())] : [drawing("look-scallop", edge), drawing("look-tuft look-tuft-l", tuft), drawing("look-tuft look-tuft-r", tuft)]));
-    } else lawn.append(drawing("look-scallop", ART.grassEdge), listOf("look-spots", spots.map((spot) => spot.node)));
+    } else lawn.append(drawing("look-scallop", ART.grassEdge), ...(Y ? [] : [listOf("look-spots", spots.map((spot) => spot.node))]));
+    // The younger side's keys: the go key, then the hint, on the lawn. They are put in the lawn, which is put straight after the sign in
+    // the page's order (below), so they are read and tabbed to before the road; look.css puts the lawn at the page's foot.
+    if (Y) {
+      const keys = document.createElement("div");
+      keys.className = "look-pm-keys";
+      if (younger.go) {
+        younger.go.link.className = "look-press look-next look-gokey";
+        younger.go.leo.classList.add("look-gokey-leo");
+        younger.go.link.replaceChildren(younger.go.leo, span("look-go", ART.map.arrow, true));
+        keys.append(younger.go.link);
+      }
+      if (younger.hint) {
+        const { link, frame, num } = younger.hint;
+        link.className = "look-press look-hint";
+        link.replaceChildren(span("look-hintframe", "", true), span("look-hintarrow", ART.map.arrow, true), span("look-hintnum", String(num)));
+        link.firstChild.append(frame);
+        keys.append(link);
+      }
+      const below = lawn.querySelector(".look-below");
+      if (below) below.before(keys); else lawn.append(keys);
+    }
 
     for (const place of places) {
       const whose = span("look-whose", "");
-      if (place.closed) whose.append(LOCK(), place.closed);
+      if (place.closed) whose.append(LOCK(), ...(Y ? [] : [place.closed]));
       place.node.className = "look-placekey " + (place.closed ? "look-closed" : "look-press");
-      place.node.classList.toggle("look-next", place.next);
-      place.node.replaceChildren(span("look-name", place.name), ...(place.closed ? [whose] : place.next ? [GO()] : []));
+      place.node.classList.toggle("look-next", place.next && !Y);
+      // On the younger side the place's own picture is its key, in place of a picture over a name; a closed place's is the look's pale
+      // paint, and its padlock is on a white badge in the key's corner, so the picture stays whole and the padlock is read against white.
+      if (Y) place.node.replaceChildren(drawing("look-placepic" + (place.closed ? " look-pale" : ""), ART.map.far[place.scene]), ...(place.closed ? [whose] : []));
+      else place.node.replaceChildren(span("look-name", place.name), ...(place.closed ? [whose] : place.next ? [GO()] : []));
     }
     far.className = "look-beyond";
     if (LAND) far.append(drawing("look-far", LAND.far()));
-    else far.append(drawing("look-far", ART.hills(LIGHT)), listOf("look-places", places.map((place) => [drawing("look-view" + (place.closed ? " look-pale" : ""), ART.map.far[place.scene]), place.node])));
-    page.append(head, land, lawn, far);
+    else far.append(drawing("look-far", ART.hills(LIGHT)), listOf("look-places", places.map((place) => [...(Y ? [] : [drawing("look-view" + (place.closed ? " look-pale" : ""), ART.map.far[place.scene])]), place.node])));
+    page.append(head, ...(Y ? [lawn, land] : [land, lawn]), far);
 
     // ---------- where everything goes ----------
     // The app's text size is a font size on <html> that no media query sees, so what fits is measured. Each part of the page
     // is laid out the way the window's shape asks for, and gives way to a longer layout only where its own words do not fit.
     const ruler = drawing("look-ruler");   // as big as the window, less what the device covers, and with a letter in it
     ruler.append(span("", "", true));
-    let watch = null, unpaint = null, told = null, ending = 0;
+    let watch = null, unpaint = null, told = null, ending = 0, arrive = null;
     /** Whether words are whole in these boxes: none runs out of its own, none comes within `air` of its edge, and none is off the page. */
     const whole = (nodes, air = 0) => nodes.every((n) => {
       const box = n.getBoundingClientRect(), within = (c) => { const b = c.getBoundingClientRect(); return b.left >= box.left + air - 0.5 && b.right <= box.right - air + 0.5; };
@@ -3399,7 +3581,10 @@
       settle("head", ["beside", "over"], () => whole([...tags, heading, words]) && threeLines() && tagClear());
       settle("places", ["three", "list", "list bare"], () => whole(places.map((place) => place.node), 5));
       settle("spots", ["five", "three", "two"], () => whole(spots.flatMap((spot) => [spot.node, spot.node.lastChild])));
-      settle("shape", [...(W > H ? [small ? "row" : "across"] : []), "up", "up close", "side"], () => whole([...stops, ...(last ? [last] : [])].map((stop) => stop.plate), 6));
+      // A younger place's own map is one column of plates, with the road up the left side, in every window: so the drawings of task 8.0
+      // show it, and so the owner picked it. (Its end board has no words and takes no room, so the plates are the only thing to fit.)
+      if (Y && last) page.dataset.shape = "side";
+      else settle("shape", [...(W > H ? [small ? "row" : "across"] : []), "up", "up close", "side"], () => whole([...stops, ...(last ? [last] : [])].map((stop) => stop.plate), 6));
       // The longest answer grows the sign down over the hills. Room for it is kept from the start, so that it reaches no key
       // and nothing on the page moves when it comes or goes.
       const tall = (text) => { words.textContent = text; return sign.offsetHeight; };
@@ -3419,6 +3604,7 @@
       page.classList.toggle("look-answers", held);
       // While it was being measured the page was shorter for a moment, and the browser pulled a scrolled one up.
       if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+      if (arrive) arrive();   // the younger side keeps the go key in view as the page settles into its size
     }
 
     /** The road, the trees and the dog, from where the houses are now. */
@@ -3438,9 +3624,45 @@
       way.firstChild.setAttribute("width", String(Math.ceil(frame.width)));
       way.firstChild.setAttribute("height", String(Math.ceil(frame.height)));
       walker.hidden = !plan.dog;
+      if (Y) youngerFit(frame);
       if (!plan.dog) return;
       walker.classList.toggle("look-left", plan.dog.left);
       Object.assign(walker.style, { left: plan.dog.x + "px", top: plan.dog.y + "px", width: plan.dog.w + "px" });
+      if (Y) youngerWalker();
+    }
+
+    /**
+     * What the younger side's map does after the road is drawn (task 8.1). Where a place's road runs up the side (a phone held sideways
+     * or at 200%) the look draws it from the page's top, through the sign and over the facts bar's number: it is cut off at the
+     * sign's foot, with the amount in --look-clip (look.css). It is measured from the road's own box, which is the land's.
+     */
+    function youngerFit(frame) {
+      const foot = sign.getBoundingClientRect().bottom + 4;
+      way.style.setProperty("--look-clip", Math.round(foot - frame.top) + "px");
+    }
+
+    /**
+     * With the next walk at a later place, the look stands Leo at the road's far end, which runs up to the middle place (closed, for a
+     * Pup), and the drawings' reviews read that as "go there". So he stands under the key of the place the go key walks to, the way the
+     * go key goes; with no such key on this map he stays where the look puts him. Where the houses stand right under the places (the
+     * "row" shape on a short window) there is no room under the key: he would stand at a house and say that street is next, so he is
+     * left out, and the go key, which holds Leo too, says it.
+     */
+    function youngerWalker() {
+      walker.style.transform = "";
+      walker.style.display = "";
+      delete walker.dataset.atPlace;
+      const key = younger.here ? null : places[younger.at] && places[younger.at].node;
+      if (!key || walker.hidden) return;
+      const kb = key.getBoundingClientRect(), wb = walker.getBoundingClientRect();
+      walker.style.transform = "translate(" + Math.round(kb.left + kb.width / 2 - (wb.left + wb.width / 2)) + "px," + Math.round(kb.bottom + 10 - wb.top) + "px)";
+      walker.dataset.atPlace = String(younger.at);
+      const nb = walker.getBoundingClientRect();
+      if (stops.some((stop) => { const b = stop.link.getBoundingClientRect(); return Math.min(nb.right, b.right) - Math.max(nb.left, b.left) > 8 && Math.min(nb.bottom, b.bottom) - Math.max(nb.top, b.top) > 8; })) {
+        walker.hidden = true;
+        walker.style.display = "none";
+        delete walker.dataset.atPlace;
+      }
     }
 
     // ---------- a closed thing's answer ----------
@@ -3477,6 +3699,15 @@
       forget();
       holdOn();
       node.getBoundingClientRect();   // its padlock is seen at rest first, so a second tap shakes it again
+      // On the younger side nothing is written on the sign (no word is drawn there) and nothing is held: the closed place is ringed and its
+      // padlock shakes (a still tilt under Less motion and Reduce Motion, look.css), and app.js says the sentence through the live region.
+      if (Y) {
+        told = { node, rings: [] };
+        node.classList.add("look-told");
+        document.addEventListener("pointerdown", forget, true);
+        document.addEventListener("keydown", forget, true);
+        return;
+      }
       const rings = at ? streets.filter((street) => at.includes(street.id)).map((street) => street.link) : [dog.link];
       told = { node, rings };
       node.classList.add("look-told");
@@ -3493,6 +3724,7 @@
       tell,
       up() {
         unpaint = paint("look-map", LIGHT);
+        if (Y) BODY.classList.add("look-younger", "look-pm-map");
         BODY.append(ruler);
         layOut();
         // The window turning, what the device covers, and the text size all change what fits, and no one event tells of all three.
@@ -3503,9 +3735,25 @@
         // A page taller than the window (large text) opens at its top, unless the one next street is then out of sight. Its name
         // goes to the middle, with the house over it: the whole link can be taller than a window on its side.
         const next = stops.find((stop) => stop.next), end = next && next.plate.getBoundingClientRect().bottom;
-        if (next && end > window.innerHeight) next.plate.scrollIntoView({ block: "center", behavior: "instant" });
+        if (Y) {
+          // The younger side opens with the go key in view where the page scrolls (a phone at 150 and 200%, any window on its side), since
+          // the key is on the lawn at the page's foot and is what a child presses. The house up next is in view with it where both fit
+          // in the window; where they cannot, the go key wins.
+          // The page is laid out again a frame after it comes up (the device's covered parts and the app's letters arrive then), so this is
+          // asked again after that, and goes on only while the child has not scrolled it themselves.
+          // Goes on only until the child's own hand moves the page (a finger, the wheel, a key).
+          let touched = false;
+          const mine = () => { touched = true; };
+          for (const type of ["touchstart", "wheel", "keydown"]) window.addEventListener(type, mine, { once: true, passive: true });
+          arrive = () => {
+            const go = younger.go && younger.go.link.getBoundingClientRect();
+            if (!watch || !go || touched || go.bottom + 12 <= window.innerHeight) return;
+            window.scrollTo({ top: Math.max(0, window.scrollY + go.bottom + 12 - window.innerHeight), behavior: "instant" });
+          };
+          arrive();
+        } else if (next && end > window.innerHeight) next.plate.scrollIntoView({ block: "center", behavior: "instant" });
       },
-      leave() { forget(); holdOn(); watch.disconnect(); watch = null; ruler.remove(); unpaint(); }
+      leave() { arrive = null; forget(); holdOn(); watch.disconnect(); watch = null; ruler.remove(); unpaint(); if (Y) BODY.classList.remove("look-younger", "look-pm-map"); }
     };
   }
 
@@ -3959,10 +4207,10 @@
   }
 
   /** The look of one walk. See the list at the top. */
-  function walk({ scene, light }) {
+  function walk({ scene, light, younger = false }) {
     const drawn = ART.scenes[scene];
     if (!drawn) return null;
-    return Object.assign(stand({ room: STREET, goal: drawn.ground.goal, light, scene, ground: drawn.ground }), {
+    return Object.assign(stand({ room: STREET, goal: drawn.ground.goal, light, scene, ground: drawn.ground, younger }), {
       scene: drawn,
       dogAt: DOG_AT,
       /** `right` is where the thing ends and `width` what the window shows, both in units. Leo himself always stays in view. */
@@ -3976,7 +4224,8 @@
        *   leo(svg, x)    puts Leo in the drawing, in his coat and level
        */
       arrived({ street, scene: whole, end, leo }) {
-        const picture = drawing("look-arrived", ART.arrived(whole, street, (x) => end(whole, x)));
+        // A younger walk's end names nothing a child must read: its gate is plain wood (task 9.2).
+        const picture = drawing("look-arrived", ART.arrived(whole, street, (x) => end(whole, x), younger));
         leo(picture.querySelector("svg"), ART.ARRIVED.leo);
         picture.querySelector(".dog-leo").classList.add("happy");
         picture.append(drawing("look-grass", drawn.ground.edge));
@@ -4432,6 +4681,8 @@
    * Leo's written woof on a find (task 3.4); a cap's drawing for a face (a number, or a picture's id) for app.js to put in a
    * button, turning over from `was`; the two tags at spots p and q trading places on two arcs (task 3.3); the swap is over;
    * and the round is over or was left. Under Less motion app.js rings the two tags itself, and nothing is drawn between them.
+   * The younger option also has hand(spot, shown) and noHand() (task 7.7): the drawn hand on a tag, as Play's is on a key; hand is false, and
+   * draws nothing, where the tag has no room for it.
    */
   function tags({ card, head, bar, count, sign, fact, line, swapCount, actions, lawn, buttons, total, says, house, road, leo, younger = null }) {
     // The sign is the look's board. Its words are read, so their holder is not a drawing (which is hidden from a reader).
@@ -4517,6 +4768,7 @@
       if (gliding) arcs(...gliding);
       if (!woofs.hidden) liftWoof();
       if (asked) inView();   // as Balloon pop's: in a turned window the page may only now be taller than it, or the tags below it
+      placeHand();   // the hand follows its tag, or goes where there is no room
     }
 
     /**
@@ -4691,6 +4943,62 @@
       const head = leo.querySelector(".head");
       if (head) head.append(mouth);
     }
+    // The drawn hand on a tag (task 7.7 of plans/329-pm-look-and-games.md, question 11), as task 5.0 drew it for Tag Shuffle: wholly
+    // inside the tag's button, under, right or left of its number or picture, clear of the tick; it may cross the cap's rim, since a
+    // cap is too small to hold a hand beside its number on a phone. Where no room holds a hand of LEAST_HAND it is left out (the owner's
+    // pick, 2026-12-09), so a find shows it on an iPad only.
+    let pointed = null, handEl = null, tapped = false, lit = false, question = false;   // the tag's button, the hand now drawn, whether its one tap is done, whether a shown question's tag is lit for want of room, and whether the hand is the question
+
+    /**
+     * Where the hand goes on a tag: the box of its face (a number's text, or a picture's own shapes: every shape but the cap's two
+     * rims, which are circles of radius 120 or more in the picture's 280-unit box and are the whole cap), and the tick's where it shows.
+     * The button is the target, with no edge and square corners, as the drawing measured it. Null where there is no room.
+     */
+    function tagRoom(b) {
+      // A cap that has just turned holds the face it was and the face it is; the one shown is the back (look.css, look-capturn).
+      const face = b.querySelector(".look-capback") || b.querySelector(".look-capface");
+      if (!face) return null;
+      let mark;
+      const svg = face.querySelector("svg");
+      if (svg) {
+        const boxes = [...svg.querySelectorAll("path, circle, rect, ellipse, polygon, polyline, line")].filter((x) => !(x.tagName === "circle" && Number(x.getAttribute("r")) >= 120)).map((x) => x.getBoundingClientRect());
+        if (!boxes.length) return null;
+        mark = { left: Math.min(...boxes.map((r) => r.left)), right: Math.max(...boxes.map((r) => r.right)), top: Math.min(...boxes.map((r) => r.top)), bottom: Math.max(...boxes.map((r) => r.bottom)) };
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(face);
+        mark = range.getBoundingClientRect();
+      }
+      const tick = b.querySelector(".look-tagtick"), cs = tick && getComputedStyle(tick), seen = Boolean(tick) && cs.display !== "none" && cs.visibility !== "hidden";
+      return handPlaceIn({ target: b.getBoundingClientRect(), mark, avoid: [seen ? tick.getBoundingClientRect() : null], shape: "rounded", edge: 0, radius: 0 });
+    }
+    /**
+     * Draw the hand on the tag it points at, take it away where the tag has no room (the device was turned, or the text grown), or
+     * leave it off a tag whose drawing was made again (the round relabels its buttons at every step, and a hand is only for the one
+     * moment it was shown at). A shown question must still say which tag, so that tag is then lit instead (`lit`).
+     */
+    function placeHand() {
+      if (!pointed) return;
+      if (handEl && !handEl.isConnected) { pointed = handEl = null; return; }
+      const room = tagRoom(pointed);
+      if (!room) {
+        if (handEl) { handEl.remove(); handEl = null; }
+        if (question && !lit) { pointed.classList.add("tag-show"); lit = true; }
+        return;
+      }
+      if (lit) { pointed.classList.remove("tag-show"); lit = false; }
+      const hand = drawnHand(room);
+      if (handEl) { moveHand(handEl, hand); return; }
+      // It taps once, and then it is made still for good: a layout does not start the tap over. The tap counts as made once it has started,
+      // not once it has ended: a page's first layouts (WebKit's come a few frames after the first) may take the hand away for a moment
+      // for want of room and draw it again, and a hand drawn again must not tap a second time.
+      if (tapped) hand.classList.add("look-hand-still");
+      hand.addEventListener("animationstart", () => { tapped = true; });
+      hand.addEventListener("animationend", () => hand.classList.add("look-hand-still"));
+      pointed.append(hand);
+      handEl = hand;
+    }
+
     const unpaint = paint("look-walk", LIGHT);
     BODY.classList.add("look-adventure", "look-shuffle", ...(younger ? ["look-younger"] : []));
     fit.start();
@@ -4719,6 +5027,27 @@
       },
       /** The sign's "which tag" form for `answer`: the number beside a small hung tag with a "?" on it (task 7.5). */
       which: whichForm,
+      /**
+       * Put the drawn hand on the tag at `spot`; false, and nothing drawn, where it has no room for one (task 7.7). `shown` says the
+       * hand is the question (the first one): then a tag that loses its room later is lit instead, so the question still says which.
+       */
+      hand(spot, shown = false) {
+        const b = buttons[spot];
+        if (!younger || !tagRoom(b)) return false;
+        api.noHand();
+        pointed = b;
+        question = shown;
+        tapped = false;
+        placeHand();
+        return true;
+      },
+      /** Take the hand away: the tag was tapped, or the moment is over. */
+      noHand() {
+        for (const x of lawn.querySelectorAll(".look-hand")) x.remove();
+        if (pointed && lit) pointed.classList.remove("tag-show");
+        pointed = handEl = null;
+        lit = question = false;
+      },
       /**
        * A cap's drawing in its gold tag, for a button: `shown` is a number, or a picture's id (GamesCore.TAG_PICTURES), drawn as
        * the clicker's key. Hidden from a reader, since the button's own name says it. With `was`, a face it showed before and
@@ -6197,6 +6526,14 @@
     return at && Object.assign(at, { left: at.left - target.clientLeft, top: at.top - target.clientTop });
   }
 
+  /** A hand already drawn is only moved to where `fresh` is, with its side: the one tap is not started over (task 7.7). */
+  function moveHand(was, fresh) {
+    was.classList.toggle("look-hand-flip", fresh.classList.contains("look-hand-flip"));
+    // Only when the place changed: WebKit starts a running animation over when an element's style attribute is written, even to the same
+    // text, and a layout that moved nothing must not give the hand a second tap.
+    if (was.style.cssText !== fresh.style.cssText) was.style.cssText = fresh.style.cssText;
+  }
+
   /** The hand as a child of its key, at `room`. Hidden from screen readers and takes no pointer: the key is what is tapped. */
   function drawnHand(room) {
     const hand = drawing("look-hand" + (room.flip ? " look-hand-flip" : ""), '<svg viewBox="0 -8 62 82" focusable="false">' +
@@ -6364,7 +6701,7 @@
 
   /** Takes off the page what a game that fills the window, or a page in the room, put on it to lay itself out. */
   function clearHeld() {
-    BODY.classList.remove("look-walk", "look-adventure", "look-inside", "look-phone", "look-wide", "look-scrolls", "look-flowers", "look-picture", "look-no-picture", "look-keys-clear", "look-timed", "look-tags-below", "look-learn", "look-onfloor", "look-no-leo", "look-balloons", "look-front", "look-two", "look-shuffle", "look-shuffle-beside", "look-washing", "look-named", "look-signside", "look-movies", "look-wake", "look-dash", "look-younger", "look-pm-cards", "look-add-beside");
+    BODY.classList.remove("look-walk", "look-adventure", "look-inside", "look-phone", "look-wide", "look-scrolls", "look-flowers", "look-picture", "look-no-picture", "look-keys-clear", "look-timed", "look-tags-below", "look-learn", "look-onfloor", "look-no-leo", "look-balloons", "look-front", "look-two", "look-shuffle", "look-shuffle-beside", "look-washing", "look-named", "look-signside", "look-movies", "look-wake", "look-dash", "look-younger", "look-pm-cards", "look-add-beside", "look-pm-walk", "look-pm-signed");
     for (const name of Array.from(BODY.style)) if (name.startsWith("--look-")) BODY.style.removeProperty(name);
   }
 
@@ -6378,11 +6715,19 @@
    *            adventure has neither: its own place runs to the window's foot
    *   adventure  whether this is a place of its own (a side adventure, or the room), not a walk. Its own ground runs to the window's foot, so no grass is
    *            laid over it, and its bar has a part for each right answer (nodes.total; none without it)
+   *   younger  a walk on the Plus and Minus side (task 9.1 of plans/329-pm-look-and-games.md, as task 9.0 drew it and the owner picked
+   *            on 2026-12-09). Its nodes are pmWalkScreen's: no status line and no offer; `feedback` is the line a missed take-away's
+   *            adding fact is written in (empty otherwise), `back` the head's link to the younger home, which becomes the round
+   *            arrow with no tag (question 7 A), and `notches` where each stop ends on the bar (GamesCore.pmWalkBar, question 14 C).
+   *            `says` is { fact, sample }: the walk's widest question and its widest adding line, for the sign to be made once.
+   *            The question is never smaller than today's, and the keys are pmWalkKeys'. signed(row) puts the walk's end sign, the
+   *            place's paw prints, on the sign in place of the question and the keys. The drawn hand (task 9.3) is
+   *            Play's hand(key) and noHand(), on the walk's keys
    * Where the room has a frame the place is indoors: the sign has no posts, and the keys no hedge behind them. Nothing is
    * offered there and there is no status line, so `nodes` may have no choice and no status.
    * Returns what the list at the top says of a walk, but for the parts that are a street's own.
    */
-  function stand({ room, goal, light, scene = "", ground = null, adventure = false }) {
+  function stand({ room, goal, light, scene = "", ground = null, adventure = false, younger = false }) {
     let nodes = null, board = null, slot = null, hedge = null, posts = [], face = null, says = null, sizes = null;
     const indoors = Boolean(room.frame);
     let parts = [];   // the bar's, one for each right answer of a side adventure
@@ -6390,6 +6735,9 @@
     let last = null;   // the first of a correction's nodes, once the next question is up under it
     let held = null;   // what stays for as long as the room does: the card, the bar, the stage
     let plain = null;  // a board with no question on it, while one is up (still)
+    let walkKeys = null;   // a younger walk's keys, as pmWalkKeys laid them out last
+    let pointed = null;    // a younger walk's key the drawn hand is on (task 9.3), or null
+    let tapped = false;    // that hand has made its one tap
 
     /** Moves the card's parts to their places. The order in the page is the order they are read in: the top row, the sign (its words, then the question), the offer, the keys. */
     function arrange(given) {
@@ -6421,6 +6769,7 @@
       strip.append(hedge);
       face = drawing("look-face");
       nodes.bar.append(...(goal ? [drawing("look-goal", goal)] : []), face);
+      if (younger) youngerTop();
       BODY.classList.toggle("look-timed", Boolean(nodes.clock));
       if (nodes.clock) clockUp();
       if (nodes.total) {
@@ -6444,6 +6793,53 @@
       if (document.fonts) document.fonts.addEventListener("loadingdone", again);
       wordWatch = new MutationObserver(fitWords);
       requestAnimationFrame(drawFace);
+    }
+
+    /**
+     * A younger walk's top row (task 9.1): the head's link to the younger home is the round arrow, untagged as every round's is
+     * (question 7 A), and heard as "Back to Plus and Minus"; the map stays the walk's round map button. The bar has a notch at the
+     * end of each stop (question 14 C), under Leo's face, each a drawing in ink with a white edge so it reads on the green fill.
+     */
+    function youngerTop() {
+      BODY.classList.add("look-younger", "look-pm-walk");
+      nodes.back.classList.add("look-back");
+      nodes.back.setAttribute("aria-label", YOUNGER_BACK.round);
+      nodes.back.append(drawing("look-arrow", ART.back));
+      const row = drawing("look-notches");
+      for (const at of nodes.notches) {
+        const notch = drawing("look-notch", NOTCH);
+        notch.style.setProperty("--look-at", (at * 100).toFixed(3) + "%");
+        row.append(notch);
+      }
+      face.before(row);
+    }
+
+    /**
+     * Today's younger walk in this window and text size, which the look's may not be smaller than: { w, h } of a key and px, the
+     * question's size. Read from a copy of the card's question and keys as the website draws them: the look's classes come off
+     * the page while it is measured, and go back before it is drawn again, with the page where it was (as Play's does).
+     */
+    function youngerToday() {
+      const own = [...BODY.classList].filter((c) => c.startsWith("look-"));
+      const y = window.scrollY, copy = document.createElement("div");
+      const [question, grid] = nodes.widget.nodes.map((n) => n.cloneNode(true));
+      copy.className = nodes.card.className;
+      copy.style.visibility = "hidden";
+      grid.removeAttribute("style");
+      copy.append(question, grid);
+      copy.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+      for (const x of grid.querySelectorAll(".look-hand")) x.remove();   // the drawn hand is the look's, not today's
+      // Before the first question the keys hold no number yet, and a key's height comes from its number's line: each is given one.
+      grid.querySelectorAll(".choice").forEach((k) => { if (!k.textContent.trim()) k.textContent = "8"; });
+      BODY.classList.remove(...own);
+      nodes.card.parentNode.append(copy);
+      // A key or a number not drawn yet measures as nothing, which floors nothing: the next layout, with a question up, measures it.
+      const k = grid.querySelector(".choice"), key = k ? k.getBoundingClientRect() : { width: 0, height: 0 }, num = question.querySelector(".num");
+      const px = num ? parseFloat(getComputedStyle(num).fontSize) : 0;
+      copy.remove();
+      BODY.classList.add(...own);
+      if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
+      return { w: key.width, h: key.height, px };
     }
 
     /** A question's own parts, on a board made for the longest it can say. `nodes.opening` is a line that is there while nothing is said about an answer. */
@@ -6570,10 +6966,11 @@
       if (plain) { sizes = null; return layBoard(plain, safe); }
       BODY.classList.remove("look-onfloor", "look-no-leo");
       const text = parseFloat(getComputedStyle(ROOT).fontSize) / 16, lineEm = lineWidth(nodes.card, nodes.widget.nodes[0], says.fact);
+      const today = younger ? youngerToday() : null;
       let across, signH;
       // Each step is measured on the sign itself, and the first that needs no scrolling is kept, or else the last.
       for (const step of sizeSteps(W, H, text)) {
-        across = sizesAcross({ W, H, safe, text, lineEm, room }, step);
+        across = sizesAcross({ W, H, safe, text, lineEm, room, least: today ? today.px : 0 }, step);
         put({ left: across.left, right: across.right, round: across.round, "key-gap": across.gap, "keys-w": across.keysW, "keys-x": across.keysX, "sign-x": across.signX, "sign-w": across.signW, question: across.question, words: across.words, tag: across.tag, "tag-out": room.tag, "key-font": across.keyFont, "offer-font": across.offerFont, "street-w": across.streetW });
         BODY.classList.toggle("look-phone", across.phone);   // the sign's margins, which signHeight measures with
         BODY.classList.toggle("look-wide", across.wide);
@@ -6583,7 +6980,11 @@
         // The help picture's row, only where an answer waits for Go (a picked answer has nothing to show), and where the picture
         // is no wider than the keys: it is 8.3 rem and its margins, and the keys of a small window do not grow with the text.
         const pictureH = nodes.widget.waits && 133 * text + 14 <= across.keysW ? Math.ceil(2.2 * 16 * text) : 0;
-        sizes = sizesDown({ W, H, safe, signH, pictureH, room, below }, across);
+        sizes = sizesDown({ W, H, safe, signH, pictureH, room, below, ...(today ? { keyLeast: today.h } : {}) }, across);
+        if (younger) {
+          walkKeys = pmWalkKeys({ W, safe, count: nodes.widget.nodes[1].children.length, today }, across, sizes, { right: across.signX + across.signW, bottom: sizes.signEnd });
+          sizes.pageH = walkKeys.pageH;
+        }
         if (sizes.pageH <= H) break;
       }
       put({ top: sizes.top, "sign-y": sizes.signY, "sign-h": signH, "keys-y": sizes.keysY, key: sizes.key, grass: sizes.grass, "page-h": sizes.pageH });
@@ -6597,6 +6998,7 @@
       BODY.classList.toggle("look-keys-clear", keysClear(across, sizes.scale, room));
       // Beside the keys there is room for flowers on a tablet held upright, and nowhere else.
       BODY.classList.toggle("look-flowers", !across.wide && across.keysX >= 150);
+      if (younger) youngerKeysAt(walkKeys, across, signH, text, today, lineEm);
       if (indoors) {
         furnish(nodes.stage, { streetW: across.streetW, scale: sizes.scale, pageH: sizes.pageH, grass: sizes.grass, signEnd: sizes.signEnd });
         return;   // the rest is a street's: the sign's posts, the sign at its end, and the hedge
@@ -6611,6 +7013,49 @@
       if (sign) signUp(sign);   // the window turned while it was up
       // On an iPhone the hedge starts lower over the keys, clear of the Map button above it.
       hedge.innerHTML = across.wide ? ART.hedge(W - across.streetW, sizes.pageH - sizes.keysY + (across.phone ? 24 : 34), across.phone ? 43 : 56, (ground || {}).hedge) : "";
+    }
+
+    /**
+     * A younger walk's keys where pmWalkKeys put them, and the end sign's paw prints at their size: as large as six of them across
+     * the sign hold, one size at every place (the design review of task 9.0), and never more than the sign's height allows.
+     */
+    function youngerKeysAt(k, across, signH, text, today, lineEm) {
+      const grid = nodes.widget.nodes[1];
+      youngerKeys(grid, k);
+      // For tools/look-pm-walk-check.js: today's key and question as measured here, and the most the sign's width lets the widest
+      // question be (sizesAcross), which alone may take the question under today's.
+      grid.dataset.today = [today.w, today.h, today.px].map((v) => Math.round(v * 10) / 10).join(",");
+      grid.dataset.fit = String(Math.floor((across.signW - 2 * (across.phone ? 10 : 16) - 8) / lineEm));
+      for (const [name, value] of [["--look-keys-x", k.x], ["--look-keys-y", k.y], ["--look-keys-w", k.rowW]]) grid.style.setProperty(name, value + "px");
+      const phone = across.phone;
+      put({ paw: Math.max(20, Math.min((phone ? 44 : 64) * Math.min(text, 1.5), (signH - (phone ? 30 : 44)) * 0.7, (across.signW - 60) / 6 / 1.45)) });
+      placeHand();   // the keys may have changed size: the hand follows its key, or goes where there is no room
+    }
+
+    /**
+     * Draw the drawn hand in the younger walk's key it points at, or take it away where the key has no room (the device was
+     * turned, or the text grown), as Play's does: a shown question must still say which key, so that key is then lit instead.
+     */
+    function placeHand() {
+      if (!pointed) return;
+      const grid = nodes.widget.nodes[1], was = pointed.querySelector(".look-hand"), room = handRoom(pointed);
+      if (!room) {
+        if (was) was.remove();
+        if (grid.classList.contains("showing")) pointed.classList.add("right", "lit");
+        return;
+      }
+      const hand = drawnHand(room);
+      // A hand already there is only moved.
+      if (was) {
+        was.classList.toggle("look-hand-flip", room.flip);
+        was.style.cssText = hand.style.cssText;
+        return;
+      }
+      // It taps once, and once that is done it is made still for good: youngerToday takes the look's classes off the page for a
+      // moment at each layout, which would otherwise start the animation over, as a new element would.
+      if (tapped) hand.classList.add("look-hand-still");
+      hand.addEventListener("animationend", () => { tapped = true; hand.classList.add("look-hand-still"); });
+      pointed.append(hand);
     }
 
     /**
@@ -6659,7 +7104,9 @@
         p.append(said, row);
         return p;
       };
-      const wordsH = tallest([...says.lines.map(line), correction(says.miss), ...(nodes.opening ? [nodes.opening.cloneNode(true)] : [])]);
+      // A younger walk's sign holds the question and one adding line's room, kept at every question, so it never grows with a miss.
+      const adding = () => { const n = nodes.feedback.cloneNode(false); n.append(says.sample.cloneNode(true)); return n; };
+      const wordsH = younger ? tallest([adding()]) : tallest([...says.lines.map(line), correction(says.miss), ...(nodes.opening ? [nodes.opening.cloneNode(true)] : [])]);
       // The line about a lost try, and the bar for one question's time, have their room from the start.
       let extra = 0;
       for (const node of [nodes.note, nodes.cap]) if (node) {
@@ -6670,7 +7117,7 @@
         copy.remove();
       }
       probe.classList.add("look-whole");
-      const offerH = tallest(says.offers.map((text) => line([text, 0])));
+      const offerH = younger ? 0 : tallest(says.offers.map((text) => line([text, 0])));
       const frame = probe.offsetHeight - probe.clientHeight + parseFloat(getComputedStyle(probe).paddingTop) + parseFloat(getComputedStyle(probe).paddingBottom);
       probe.remove();
       const question = parseFloat(BODY.style.getPropertyValue("--look-question")) * 1.35;
@@ -6733,6 +7180,27 @@
        */
       offering(up) { board.classList.toggle("look-offer", up); },
       signUp,
+      /**
+       * A younger walk's end sign (task 9.1): the place's paw prints, `row` (app.js, pmPawRow), in the middle of the question's sign,
+       * which keeps its size; the question and the keys are gone. No words: its sentence is said through the status line.
+       */
+      /** Put the drawn hand on a younger walk's `key`; false, and nothing drawn, where the key has no room for one (task 9.3). */
+      hand(key) {
+        if (!younger || !handRoom(key)) return false;
+        pointed = key;
+        tapped = false;
+        placeHand();
+        return true;
+      },
+      noHand() {
+        if (nodes) for (const x of nodes.widget.nodes[1].querySelectorAll(".look-hand")) x.remove();
+        pointed = null;
+      },
+      signed(row) {
+        board.classList.add("look-pm-signed");
+        BODY.classList.add("look-pm-signed");
+        board.append(row);
+      },
       keepsPictureRow: (pad) => (nodes && nodes.widget && pad === nodes.widget.nodes[1] ? Boolean(sizes && sizes.picture) : null),
       leave() {
         now = null;
@@ -6940,6 +7408,19 @@
   const DEEPER_BEACH = Object.freeze([["fill", "#f1dcc0", "#e6bf8a"], ["fill", "#8fc8ee", "#5aa9e3"], ["fill", "#5fa8d8", "#2f7fc4"], ["stroke-width", "4", "5"], ["stroke", "#ffffff", "#1f4f8f"]]);
 
   /**
+   * The level-up card on a younger end (a round's or a walk's): its pictures are not read, the card's hidden lines say the
+   * same, and Shell Beach is drawn deeper there (the owner, 2026-12-08), DEEPER_BEACH's colors in place of the website's.
+   */
+  function youngerGrew(grew) {
+    for (const n of grew.querySelectorAll(".pm-grew-change, .pm-grew-place")) n.setAttribute("aria-hidden", "true");
+    const beach = grew.querySelector(".pm-grew-place svg");
+    if (beach && beach.querySelector('[fill="' + DEEPER_BEACH[0][1] + '"]')) {
+      const wave = beach.querySelector('[stroke="#ffffff"][stroke-width="4"]');
+      for (const [attr, was, is] of DEEPER_BEACH) for (const n of attr.startsWith("stroke") ? (wave ? [wave] : []) : beach.querySelectorAll("[" + attr + '="' + was + '"]')) n.setAttribute(attr, is);
+    }
+  }
+
+  /**
    * The end of a round on the Plus and Minus side (task 5.3 of plans/329-pm-look-and-games.md): after()'s page with the
    * score and the missed facts on one white card, picture keys under them with one yellow (the next level when it is
    * earned, else Play again), the round arrow in the corner, and the level-up card over it all, pictures only.
@@ -6959,14 +7440,7 @@
     back.className = "look-corner pm-home-link";
     back.setAttribute("aria-label", YOUNGER_BACK.round);
     back.prepend(span("look-round", ART.back, true));   // its mark and the side's name stay in it, not shown (look.css)
-    if (grew) {
-      for (const n of grew.querySelectorAll(".pm-grew-change, .pm-grew-place")) n.setAttribute("aria-hidden", "true");
-      const beach = grew.querySelector(".pm-grew-place svg");
-      if (beach && beach.querySelector('[fill="' + DEEPER_BEACH[0][1] + '"]')) {
-        const wave = beach.querySelector('[stroke="#ffffff"][stroke-width="4"]');
-        for (const [attr, was, is] of DEEPER_BEACH) for (const n of attr.startsWith("stroke") ? (wave ? [wave] : []) : beach.querySelectorAll("[" + attr + '="' + was + '"]')) n.setAttribute(attr, is);
-      }
-    }
+    if (grew) youngerGrew(grew);
     const page = after({ heading, grew, lead: null, card, more: null, house: "pm", road, leo, end: null, pictures: true });
     const node = page.nodes[0];
     node.classList.add("pm-end");
@@ -6990,7 +7464,65 @@
     };
   }
 
-  const younger = Object.freeze({ home: youngerHome, games: youngerGames, play, after: youngerAfter });
+  /**
+   * The end of a younger walk (task 9.2 of plans/329-pm-look-and-games.md, as task 9.0 drew it and the owner picked on 2026-12-09):
+   * the look's page after a round, with the place's end at its foot (`end`, what walk().arrived gave with the younger option, so
+   * its gate's board is plain wood with no name). On the card, the place's paw prints in one row, then the two ways on, one under
+   * the other: walk again, the one yellow key (Leo and the arrow), and the map. The round arrow home stands top left, and is read
+   * after the card, so walk again and the map are heard first. No stars, no count, no time; no word a child must read.
+   *   heading   the h1, only heard (pmEndHeading), which takes focus on arrival
+   *   grew      the level-up card's node, or null; drawn over the card, as at the end of a round
+   *   card      app.js's card (pmWalkEnd): the hidden sentence, the paw row (no picture: the end is at the page's foot), and
+   *             the ways on (.pm-walk-ways: walk again, the map, the side's mark)
+   *   end       { picture, light, ground } from walk().arrived
+   * The paw row stays hidden from a reader, as on the website: the hidden sentence before it says the same ("You walked Oak
+   * Street! 3 of 6 streets walked."), so the end reads as the website's, word for word. Each way on is never shorter than
+   * today's, read from a copy of the card as the website draws it.
+   */
+  function youngerWalkEnd({ heading, grew, card, end }) {
+    const today = card.cloneNode(true);   // the card as the website draws it, before anything here changes it
+    const row = card.querySelector(".pm-walk-ways"), back = row.querySelector(".pm-home-link");
+    const again = row.querySelector(".pm-again-walk"), toMap = row.querySelector(".pm-map-link");
+    const paws = card.querySelector(".pm-end-paws");
+    if (paws) paws.style.setProperty("--look-paws", String(paws.children.length));   // look.css sizes each print to keep one row
+    again.className = "look-press look-key look-next pm-again-walk";
+    toMap.className = "look-press look-key pm-map-key";
+    row.className = "look-pair pm-ways pm-walk-ways";
+    back.className = "look-corner pm-home-link";
+    back.setAttribute("aria-label", YOUNGER_BACK.round);
+    back.prepend(span("look-round", ART.back, true));   // its mark and the side's name stay in it, not shown (look.css)
+    back.remove();
+    if (grew) youngerGrew(grew);
+    const page = after({ heading, grew, lead: null, card, more: null, house: "pm", road: null, leo: null, end, pictures: true });
+    const node = page.nodes[0];
+    node.classList.add("pm-end", "pm-walk-end");
+    node.insertBefore(back, end.picture);   // after the card in the order it is read, as at the end of a round
+    // Each way on at least as tall as today's taller one, which grows with the text size (the side's name wraps under its mark).
+    // The copy is measured with the look's class off the body for that moment, so only the website's rules reach it (with the
+    // look's on, its keys came out 2 to 4 points short of the website's own); nothing is painted in between.
+    const watch = refitted(() => {
+      today.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;box-sizing:border-box;width:" + (Math.min(window.innerWidth, 760) - 32) + "px";
+      BODY.append(today);
+      const classes = BODY.className;   // put back exactly as it was, since this class is the look's and stays while it is on
+      BODY.classList.remove("app-look");
+      const tall = Math.max(...[...today.querySelectorAll(".pm-walk-ways > a")].map((n) => n.getBoundingClientRect().height));
+      BODY.className = classes;
+      today.remove();
+      row.style.setProperty("--look-pm-way", tall + "px");
+    });
+    return {
+      nodes: page.nodes,
+      up() { BODY.classList.add("look-younger"); page.up(); watch.start(); },
+      leave() { watch.stop(); page.leave(); BODY.classList.remove("look-younger"); }
+    };
+  }
 
-  window.TTG_LOOK = Object.freeze({ walk, spot, room: inside, learn, board, balloons, tags, clothesline, unbroken, home, titled, map, tables, younger, before, after, chart, wall, paper, movie, wake, dash, blankets, keepsPictureRow: (pad) => (now ? now.keepsPictureRow(pad) : null) });
+  const younger = Object.freeze({ home: youngerHome, games: youngerGames, play, after: youngerAfter, walkEnd: youngerWalkEnd });
+
+  /** A Fractions game's sticker for its key on the house's page (Issue #358): a drawing only, hidden from readers. */
+  function fracSticker(id) {
+    return span("home-sticker fr-sticker", ART.fracGames[id], true);
+  }
+
+  window.TTG_LOOK = Object.freeze({ fracSticker, walk, spot, room: inside, learn, board, balloons, tags, clothesline, unbroken, home, titled, map, tables, younger, before, after, chart, wall, paper, movie, wake, dash, blankets, keepsPictureRow: (pad) => (now ? now.keepsPictureRow(pad) : null) });
 })();

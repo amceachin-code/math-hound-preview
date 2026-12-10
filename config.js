@@ -10,7 +10,7 @@ window.TTG_CONFIG = {
   "googleClientId": "",
   "hostedDomain": "",
   "pilot": null,
-  "commit": "3c2d3d76",
+  "commit": "7de71bbb",
   "app": "ios",
   "version": "2.1.0",
   "build": "preview",

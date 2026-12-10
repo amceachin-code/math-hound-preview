@@ -709,6 +709,16 @@
       }
       return tagScreen(tables, settings);
     }
+    // Fractions is in the app's own look only (Issue #358), as Tag Shuffle is: on the website every one of its addresses goes to the
+    // table picker, replaced so Back skips them. Its screens take the level a link names (l=), or none.
+    if (FRACTIONS_PATHS.includes(path) && !LOOK) { location.replace(tablesHref()); return; }
+    if (path === "/fractions" && LOOK) return fractionsHouseScreen(FR.levelParam(params.get("l")));
+    if (path === "/fractions/street" && LOOK) return fractionsScreen("street", FR.levelParam(params.get("l")));
+    if (path === "/fractions/share" && LOOK) return fractionsScreen("share", FR.levelParam(params.get("l")));
+    if (path === "/fractions/lineup" && LOOK) return fractionsScreen("lineup", FR.levelParam(params.get("l")));
+    if (path === "/fractions/same" && LOOK) return fractionsScreen("same", FR.levelParam(params.get("l")));
+    if (path === "/fractions/half" && LOOK) return fractionsScreen("half", FR.levelParam(params.get("l")));
+    if (path === "/fractions/together" && LOOK) return fractionsScreen("together", FR.levelParam(params.get("l")));
     // No clock, so nothing to gate: a puzzle link opens a puzzle, at its own level (l=) or the stored one.
     if (path === "/squares/go") return squaresScreen(tables, settings, params.get("l"));
     if (path === "/duo") return duoScreen(tables, settings);
@@ -961,9 +971,16 @@
   function lookHomeScreen(lines, houses, coat, level) {
     const home = LOOK.home({
       heading: el("h1", "", lines.ask),
-      houses: houses.map((house) => {
+      // The Fractions house stands last, in the app's look alone (Issue #358): it is not one of the core's houses, which are the website's too.
+      houses: houses.concat([FRACTIONS_HOUSE]).map((house) => {
         const a = Object.assign(el("a"), { href: house.hash }), picture = pictureOnly(el("span", "leo-home-factpic"));
         a.dataset.house = house.id;
+        if (house === FRACTIONS_HOUSE) {
+          a.setAttribute("aria-label", house.name + ". " + FR.said(3, 4) + ". " + house.note + ".");
+          picture.classList.add("fr-housepic");
+          picture.append(fractionsHousePicture());
+          return { link: a, fact: fractionNode(3, 4, "fr-rooffrac").firstChild, name: house.name, note: house.note, picture };
+        }
         a.setAttribute("aria-label", G.leoHouseName(house));
         picture.append(leoHouseFactPicture(house));
         return { link: a, fact: G.factShown(house.fact), name: house.name, note: house.note, picture };
@@ -2250,7 +2267,12 @@
    *   The find    found turns that cap back to its number, lit, and Leo is happy; lost turns the right cap back to its number,
    *               lit and waiting for its tap, and the other five keep their pictures, done with, so she can see where it went.
    * It reads none of the older game's saved choices (no tagPlan, tagLevel, tagTurn, tagNextSwap, tagPicture): the game is always
-   * the easy one. What it saves is the answer tap alone (task 7.4); the shown first question and the drawn hand are task 7.7's.
+   * the easy one. What it saves is the answer tap alone (task 7.4).
+   *   The hand     the drawn hand (task 7.7, question 11) shows four moments, each once on this device, each only where its tag has room for
+   *               the hand inside it (LOOK.tags's hand): the first question (the hand is the question: only that tag takes a tap, the tap
+   *               is not an answer and saves nothing, and the fact comes back later, as Play's and Balloons' do), the first find (the tag to
+   *               tap), and the lit tag after the first wrong answer and after the first lost find. The hand saves nothing and is hidden
+   *               from a reader; the line says what it shows.
    */
   function pmTagsRound(level) {
     const ways = pmRoundWays("/pm/tags", level);
@@ -2262,7 +2284,11 @@
     const total = G.PM_ROUND;
     const results = [];   // the answer taps, as resultEntry rows: the end of the round counts these alone (a find is never counted)
     const rng = G.mulberry32(Date.now() & 0x7fffffff);
-    const run = G.tagRun(pool, () => loadProgress().stats, rng, { younger: true }, total);
+    // In the look a child's first question here is shown with the drawn hand (task 7.7). It is not one of the ten, so the deck deals one
+    // more; where that question finds no room for the hand it is an ordinary one, and the round ends at ten answers (next).
+    const handFirst = !drawnHandSeen("tags");
+    const run = G.tagRun(pool, () => loadProgress().stats, rng, { younger: true }, total + (handFirst ? 1 : 0));
+    let shown = false, gone = 0;   // this fact is the hand's question; and how many of those the deck has settled (they are not among the ten)
     const top = pmRoundHead(ways.homeAt, "Progress");
 
     // phase: "ask" (the answer tap), "lit" (the lit tag waits for its tap: after a miss, or a lost find), "swaps" (locked),
@@ -2380,7 +2406,8 @@
 
     /** The next fact, or the end of the round. */
     function next() {
-      if (run.done) return finish();
+      look.noHand();
+      if (run.done || results.length >= total) return finish();
       turn = run.ask();
       order = G.tagOrderAfter(turn.swaps, 0);
       step = 0;
@@ -2391,16 +2418,39 @@
       relabel(numbers);
       line.textContent = "";
       look.next();
-      announce(G.pmQuestionSaid(turn.fact, false));
       phase = "ask";
+      // The first question ever asked here is shown: the hand on the answer's tag, which alone takes the tap (as after a miss), and the line
+      // says what the hand shows. Without room for the hand it is an ordinary question, and a later round tries again.
+      const answerSpot = order.indexOf(turn.answerTag);
+      shown = handFirst && run.asked === 0 && !drawnHandSeen("tags") && look.hand(answerSpot, true);
+      if (shown) {
+        markDrawnHand("tags");
+        announce(G.pmShownSaid(turn.fact));
+        return open(answerSpot);
+      }
+      announce(G.pmQuestionSaid(turn.fact, false));
       open(true);
       focusForQuestion(buttons[0], own);
     }
 
     function tap(spot) {
-      if (phase === "ask") return answerTap(spot);
+      if (phase === "ask") return shown ? shownTap(spot) : answerTap(spot);
       if (phase === "lit") return litTap(spot);
       if (phase === "which") return findTap(spot);
+    }
+
+    /**
+     * The tap on the tag the hand showed: it is not an answer, so nothing is saved and nothing is counted, and its fact comes back later
+     * (findTap settles it as a miss). The tag shows it is right, as any right tag does, and the turn goes on; the line has no "Right!".
+     */
+    function shownTap(spot) {
+      if (spot !== order.indexOf(turn.answerTag)) return;   // only the tag the hand is on takes it
+      look.noHand();
+      showFact("gold");
+      phase = "swaps";
+      open(false);
+      relabel(numbers, { [spot]: "tag-right" });
+      later(turnOver, 0);
     }
 
     /** The answer tap: right goes straight on to the turn; a miss lights the answer's tag and waits for it. */
@@ -2426,11 +2476,14 @@
       if (adding) under.replaceChildren(factNode(adding, true, "num"));
       open(answerSpot);
       say(G.pmMissSaid(fact, true));
+      // And on the first wrong answer ever, the hand points at the lit tag (task 7.7).
+      if (!drawnHandSeen("tags-miss") && look.hand(answerSpot)) markDrawnHand("tags-miss");
     }
 
     /** The tap on the lit tag, after a miss or a lost find: it is not an answer, and only the lit tag takes it. */
     function litTap(spot) {
       if (spot !== order.indexOf(turn.answerTag)) return;
+      look.noHand();
       under.replaceChildren();
       if (turn.lost) return after();
       phase = "swaps";
@@ -2489,17 +2542,25 @@
     function which() {
       phase = "which";
       factShown.replaceChildren(look.which(turn.fact.answer));   // the answer beside a small tag with a "?"
-      say(G.tagSign("which", "easy", turn.fact));
       open(true);
       focusForQuestion(buttons[0], own);
+      // On the first find ever, the hand points at the right tag, where that tag has room for it (task 7.7); a find saves nothing either way.
+      const answerSpot = order.indexOf(turn.answerTag);
+      if (!drawnHandSeen("tags-find") && look.hand(answerSpot)) {
+        markDrawnHand("tags-find");
+        say(G.pmTagsFindShownSaid(turn.fact, turn.pictures[turn.answerTag], dog));
+      } else say(G.tagSign("which", "easy", turn.fact));
     }
 
     /** The last tap: found turns that cap back to its number, then the next fact; lost turns them all back, lights the answer's, and waits. */
     function findTap(spot) {
       const fact = turn.fact, answerSpot = order.indexOf(turn.answerTag);
+      look.noHand();
       found = order[spot] === turn.answerTag;
-      run.answer(fact, right, found);
-      top.set(run.asked, total);
+      // A question the hand showed is settled as a miss, so its fact comes back a few questions on as a real try, and is not one of the ten.
+      run.answer(fact, shown ? false : right, found);
+      if (shown) gone++;
+      top.set(run.asked - gone, total);
       if (found) {
         phase = "after";
         open(false);
@@ -2514,9 +2575,11 @@
       phase = "lit";
       // The right tag comes back to its number, lit and waiting; the other five keep their pictures, done with, so she can see where it went.
       relabel((s) => (s === answerSpot ? numbers(s) : pictures(s)), litMarks(answerSpot, -1), true);
-      showFact(right ? "gold" : "blue");
+      showFact(right || shown ? "gold" : "blue");
       open(answerSpot);
       say(G.pmTagsLostSaid(fact, turn.pictures[turn.answerTag], dog));
+      // And on the first lost find ever, the hand points at the lit tag (task 7.7).
+      if (!drawnHandSeen("tags-lost") && look.hand(answerSpot)) markDrawnHand("tags-lost");
     }
 
     /** After a lost find's lit tag was tapped: the next fact. */
@@ -3719,7 +3782,7 @@
       "The bar is how many of a set's facts the child knows now. A fact is known after three right answers in a row. One miss takes it off the bar until it has three in a row again.",
       "A set is done once Play has come to it and four in five of its facts are known at one time. It stays done: Play does not go back to it, and asks its missed facts again in later rounds. So a set that is done can have a bar that is not full, and a set Play has not come to yet is not marked done, however full its bar.",
       LOOK ? "Walk and Games come onto the child's home at a level once Play has asked that level's first facts. Games holds Balloons, Cards, and Tags." : "Balloons, Cards, and Walk come onto the child's home at a level once Play has asked that level's first facts.",
-      "For " + PM_NAME + ", what is kept " + kept + ": for each fact, how often it was asked, how often it was right, the run of right answers, and when it was last asked; how many sets of each level are done; the latest rounds (which game, the level, the set when the game is Play, the street when it is a walk, how many were asked, how many were right, and when); for the dog on this side, which facts have ever been known, which streets were walked here, and the highest of its four names reached here and shown on a card; and one setting: the level picked. A pair found in Cards counts as asked and right. No answer is timed, so no speed is kept." + (LOOK ? " Also kept: which games have shown the drawn hand once, and for Play and Balloons whether at a question, a miss, or both." + " Finding the tag after the shuffle is not kept; only the answer tap counts." : "")
+      "For " + PM_NAME + ", what is kept " + kept + ": for each fact, how often it was asked, how often it was right, the run of right answers, and when it was last asked; how many sets of each level are done; the latest rounds (which game, the level, the set when the game is Play, the street when it is a walk, how many were asked, how many were right, and when); for the dog on this side, which facts have ever been known, which streets were walked here, and the highest of its four names reached here and shown on a card; and one setting: the level picked. A pair found in Cards counts as asked and right. No answer is timed, so no speed is kept." + (LOOK ? " Also kept: which games have shown the drawn hand once, and for Play, Balloons, a walk and Tag Shuffle whether at a question, a miss, a find, or a lost find." + " Finding the tag after the shuffle is not kept; only the answer tap counts." : "")
     ]) lines.append(el("li", "", text));
     const clear = el("p", "", "Clear progress is on the chart screen, on the Times tables side. It clears everything kept " + kept + ", both sides at once: " + PM_NAME + ", Times tables and Division, the dog's walks, the diplomas, and the settings. After a clear the app opens on the home screen, as it does every time. To come back here from the chart: " + (LOOK ? "Back." : HOME_WORD + ", then " + PM_NAME + ", then Grown-ups."));
     card.append(lines, clear, link("The chart screen", LOOK ? "pm-gu-chart look-press" : "pm-gu-chart", "#/chart"), ...(LOOK ? [] : [pmHomeLink(homeAt, "quiet")]));
@@ -3814,9 +3877,12 @@
   // The neighborhood's small picture in Leo's level row (it has no place card): a house, a tree, and the road.
   const PM_HOOD_PICTURE = '<svg viewBox="0 0 380 120" aria-hidden="true"><rect width="380" height="120" fill="#a9d4f5"/><rect y="78" width="380" height="42" fill="#8f98a5"/><path d="M0 99h380" stroke="#fff" stroke-width="4" stroke-dasharray="24 18"/><rect y="70" width="380" height="8" fill="#cfe8c9"/><polygon points="60,40 110,10 160,40" fill="#2c5ba6"/><rect x="70" y="38" width="80" height="34" fill="#fff" stroke="#586473" stroke-width="2"/><rect x="240" y="46" width="8" height="26" fill="#8a5a33"/><circle cx="244" cy="38" r="20" fill="#16733d"/><polygon points="270,44 310,18 350,44" fill="#586473"/><rect x="278" y="42" width="64" height="30" fill="#fff" stroke="#586473" stroke-width="2"/></svg>';
 
-  /** A place's small picture: its card's art, or the neighborhood's own. Decoration. */
+  /**
+   * A place's small picture: its card's art, or the neighborhood's own. Decoration. In the app's own look the neighborhood's is the
+   * look's (look-art.js, task 8.1: its colors, the green house with the side's badge); the website keeps its flat one.
+   */
   function pmPlacePicture(place) {
-    return place.park ? PM_HOOD_PICTURE : ((window.DogArt && window.DogArt.cards) || {})[place.id] || "";
+    return place.park ? (LOOK ? window.TTG_LOOK_ART.map.hood : PM_HOOD_PICTURE) : ((window.DogArt && window.DogArt.cards) || {})[place.id] || "";
   }
 
   /** What a link on this side carries: the level on show, while it is not the stored one, as Play's links do. */
@@ -3999,6 +4065,69 @@
   }
 
   /**
+   * Leo's map (#/pm/dog) and a later place's map (#/pm/dog/place) in the app's own look (task 8.1 of
+   * plans/329-pm-look-and-games.md, question 10 B, as the drawings of task 8.0 show them and the owner picked): the older side's
+   * road, LOOK.map's, with the younger option. What is open, what is walked, what is next, and what everything is called are
+   * worked out by the same core functions as the website's map, and the go button walks what it walks (pmNextWalk on Leo's map, a
+   * place's first street not walked yet, else its first, on a place's map). What this adds to the website's names is the plate's
+   * number in a street's: "Street 3, Oak Street, walked.", so Voice Control can hear "Tap Street 3" (owner, 2026-12-09).
+   *   the road   a house for each street with a number on its plate and no word; a walked one has the look's tick; Leo stands on
+   *              the house up next, or under the key of the place the go key walks to when the next walk is there
+   *   the go key the one yellow key, on the lawn, named "Walk Oak Street.", straight after the sign in reading order, then the hint
+   *              (the look's small white key to the next level's ten frame, named by the core's line)
+   *   the sign   holds the level row (pmLevelRow), read only; its heading is only heard
+   *   places     each later place's picture is its key; a closed one is a button, and a tap is answered by its sentence through the
+   *              live region (announce) with VoiceOver on or off, its padlock shaking (still under Less motion and Reduce Motion)
+   * A tap off a plate, a key or a place does nothing, and maps save nothing. The corner on Leo's map holds no link at all; on a place's
+   * map it is the folded map, "Leo's map". The sign's round arrow goes to the younger home, with "Plus and Minus" on its tag.
+   */
+  function pmMapLook(place, level, progress, carried, homeAt) {
+    const dog = G.normalizeDog(progress.dog), status = G.pmDogLevel(progress), walked = G.pmWalkedIn(progress);
+    const next = place.park ? G.pmNextWalk(progress) : pmNextAt(place, progress, null);
+    const here = place.streets.some((st) => st.id === next.id);
+    const later = G.DOG_PLACES.filter((p) => !p.park);
+    const streets = place.streets.map((st, i) => {
+      const done = walked.includes(st.id), upNext = st.id === next.id;
+      return {
+        id: st.id, name: String(i + 1), stars: done ? 1 : null, next: upNext,
+        link: named(link("", "", G.pmLinkTo("/pm/dog/go", Object.assign({ street: st.id }, carried))), G.pmStreetName(st, done, upNext, i + 1))
+      };
+    });
+    const places = place.park ? later.map((pl) => {
+      const open = G.pmPlaceOpen(progress, pl.id), said = G.pmPlaceCardName(dog.name, pl.id, open);
+      let node;
+      if (open) node = named(link("", "", G.pmLinkTo("/pm/dog/place", Object.assign({ place: pl.id }, carried))), said);
+      else {
+        node = el("button");
+        node.type = "button";
+        node.setAttribute("aria-label", said);
+        // The sentence is spoken through the status line, a polite live region, which VoiceOver on or off both reach; the look rings the
+        // place and shakes its padlock, and writes nothing.
+        node.addEventListener("click", () => { announce(said); page.tell(node, said, null); });
+      }
+      return { name: "", scene: pl.scene, closed: open ? "" : "closed", next: false, node };
+    }) : [];
+    const go = named(link("", "", G.pmLinkTo("/pm/dog/go", Object.assign({ street: next.id }, carried))), G.pmGoName(next));
+    const line = place.park ? G.pmMoreFactsLine(progress, level) : "";
+    const up = G.PM_LEVELS[G.PM_LEVELS.indexOf(level) + 1];
+    const hint = line ? { link: named(link("", "", G.pmLinkTo(undefined, { level: up })), line), frame: pmLevelPicture(up), num: up } : null;
+    const back = link(PM_NAME, "", homeAt);
+    back.setAttribute("aria-label", "Back to " + PM_NAME);
+    const page = LOOK.map({
+      heading: el("h1", "sr-only", place.park ? dog.name + "'s map" : place.name),
+      tag: "\u00a0", line: "\u00a0", back,
+      dog: { link: place.park ? null : named(link("", "", G.pmLinkTo("/pm/dog", carried)), dog.name + "'s map"), leo: lookLeo(dog.coat, status.level) },
+      streets, places, park: mapParkDogs(place, dog),
+      ...(place.park ? {} : { scene: place.scene, end: { name: "", said: G.pawPlaceEndLine(place, friendNames(place, dog)) } }),
+      younger: {
+        level: pmLevelRow(dog, progress), go: { link: go, leo: lookLeo(dog.coat, status.level) }, hint,
+        corner: place.park ? null : pmMapPicture(), here, at: later.findIndex((pl) => pl.streets.some((st) => st.id === next.id))
+      }
+    });
+    showLookPage(page);
+  }
+
+  /**
    * Leo's map on this side (#/pm/dog). Top to bottom, which is the order Tab and a screen reader go: a hidden
    * heading, the side's mark, the go button (the next walk, GamesCore.pmNextWalk), the neighborhood with its streets,
    * Leo's level in pictures, the level 10 hint when it applies, and the three places' cards. At a level where
@@ -4011,6 +4140,7 @@
     const carried = pmCarried(level);
     const homeAt = G.pmLinkTo(undefined, carried);
     if (!pmOffered(level, progress)) { location.replace(homeAt); return; }
+    if (LOOK) return pmMapLook(G.DOG_PLACES[0], level, progress, carried, homeAt);   // the app's own look (task 8.1): the rest is the website's
     const dog = G.normalizeDog(progress.dog);
     const status = G.pmDogLevel(progress);
     const card = el("div", "card pm-dog-map");
@@ -4035,6 +4165,7 @@
     if (!pmOffered(level, progress)) { location.replace(homeAt); return; }
     const place = placeId ? G.dogPlace(placeId) : null;
     if (!place || place.park || !G.pmPlaceOpen(progress, place.id)) { location.replace(G.pmLinkTo("/pm/dog", carried)); return; }
+    if (LOOK) return pmMapLook(place, level, progress, carried, homeAt);   // the app's own look (task 8.1): the rest is the website's
     const dog = G.normalizeDog(progress.dog);
     const status = G.pmDogLevel(progress);
     const card = el("div", "card pm-dog-map");
@@ -4078,6 +4209,12 @@
    *                    G.DOG_BANNER_MS, a real wait under reduced motion, ended by a tap or a fresh key after its
    *                    first half second), then the end (pmWalkEnd).
    * The first question waits until "Leo sets off." has had time to be said, so focus does not cut it off.
+   *
+   * In the app's own look (task 9.1 of plans/329-pm-look-and-games.md, as task 9.0 drew it and the owner picked on
+   * 2026-12-09) the walk is the look's walk, with the younger option (pmWalkLook): the question alone on the picture sign,
+   * the adding line under a missed take-away, the keys where the look's keypad stands, a notch on the bar where each stop
+   * ends (no dots), the round arrow back and the map as round buttons, and the end sign's paw prints on the sign. Every
+   * word said, rule and record is the same with it or without it. The website's walk is as it was.
    */
   function pmWalkScreen(level, streetId) {
     ensureDogArt();
@@ -4096,14 +4233,18 @@
     if (!walk || !walk.pool.length) { location.replace(homeAt); return; }
     const { built, run } = walk;
     const friendsMet = G.placeFriends(dog, place.id).filter((f) => f !== street.friend);
-    const st = walkStage(street, place, built, rng, { coat: dog.coat, parkPieces: G.parkPieces(progress0), friendsMet, wear: (world) => pmWear(world, progress0) });
+    // The app's own look of this walk (task 9.1), or null: on the website, and at a place the look does not draw. It moves and
+    // paints the nodes made here, as the older walk's does (dogScreen).
+    const look = LOOK ? LOOK.walk({ scene: place.scene, light: street.light, younger: true }) : null;
+    const st = walkStage(street, place, built, rng, { coat: dog.coat, parkPieces: G.parkPieces(progress0), friendsMet, wear: (world) => pmWear(world, progress0), look });
     const stage = st.stage;
     // The stop's dots, on a white pill at the scene's corner (pick C3 B): one per answer the stop needs. A picture,
-    // hidden from a screen reader with the scene; the sentences say the same.
+    // hidden from a screen reader with the scene; the sentences say the same. The look has none: the bar's notches show
+    // the stops there (question 14 C).
     const stopDots = el("div", "pm-stop-dots");
     stopDots.setAttribute("aria-hidden", "true");
     stopDots.hidden = true;
-    stage.append(stopDots);
+    if (!look) stage.append(stopDots);
 
     const top = el("div", "quiz-head pm-walk-head");
     const bar = el("div", "progress");
@@ -4123,6 +4264,10 @@
     card.append(top, stage, said, ...widget.nodes);
     show(el("h1", "sr-only", street.name), card);
     document.body.classList.add("dog-run");   // short screens tighten the run's layout, as on the older walk
+    // Each stop's right answers, then the finale's: the parts of the look's bar (GamesCore.pmWalkBar).
+    const parts = built.stops.map((s) => s.answers).concat(built.finale.answers);
+    // The look lays the card out first: the scene's size, and with it the dog's place, comes from what the sign leaves.
+    const shown = look ? pmWalkLook(look, { card, top, bar, stage, widget, pool: walk.pool, parts }) : null;
     const kit = st.mount(() => {});   // the bar counts right answers here, not the way down the street
     const { layout, placed, $, pause, dwell, tween, glow, sit, hop, runTo, stopAt, parkOffset, STOP, timers } = kit;
     const { dogEl, pal } = kit.els;
@@ -4145,14 +4290,19 @@
       skip();
     }
     card.addEventListener("keydown", onSkipKey);
-    cleanup = () => { widget.destroy(); document.body.classList.remove("dog-run"); st.destroy(); };
+    cleanup = () => { widget.destroy(); document.body.classList.remove("dog-run"); st.destroy(); if (look) look.leave(); };
     const guard = (p) => p.catch((err) => { if (err !== STOP) console.error(err); });
 
-    /** Fill the bar to `n` right answers of the walk's 11, and tell a screen reader the same. */
+    /**
+     * Fill the bar to `n` right answers of the walk's 11, and tell a screen reader the same. In the look each stop and the
+     * finale are an equal part of the bar (question 14 C), so the fill and Leo's face go by stops, and a reader also hears
+     * which stop ("Stop 2 of 6.").
+     */
     function setBar(n) {
       fill.style.width = (n / total * 100) + "%";
       bar.setAttribute("aria-valuemax", String(total));
       bar.setAttribute("aria-valuenow", String(n));
+      if (shown) shown.bar(n);
     }
     /** The stop's dots: `need` of them, `filled` filled. None at all while nothing is asked. */
     function showStop(need, filled) {
@@ -4190,11 +4340,30 @@
     }
     /** Ask the run's next question; `before` is said first, in the same breath (the move, the friend, the moment). */
     function askNext(before) {
+      if (look) look.noHand();
       fact = run.ask();
       const { need, filled } = run.current();
       showStop(need, filled);
       keep(before);
-      widget.ask(fact, before ? before + " " : "", { settleMs: PM_SETTLE_MS });
+      if (shown) shown.clear();
+      // The app's look shows a child the first tap once (task 9.3): the first question they are ever asked on a walk, where the
+      // right key has room for the hand. Without room it is an ordinary question, and a later walk tries again.
+      const hand = look && results.length === 0 && !drawnHandSeen("walk") ? look.hand : null;
+      if (widget.ask(fact, before ? before + " " : "", { settleMs: PM_SETTLE_MS, hand })) showFirst();
+      if (look) look.asked();
+    }
+    /**
+     * The shown question: nothing is saved for it and it does not count toward the stop. The run counts it as a miss, so its fact
+     * comes back a few right answers on as a real try (dogRun's comebacks), and Leo does not move for it.
+     */
+    function showFirst() {
+      markDrawnHand("walk");
+      const asked = fact;
+      widget.show(() => {
+        look.noHand();
+        run.answer(asked, false);
+        guard(pause(500).then(() => askNext("")));
+      });
     }
     function onAnswer(given) {
       const correct = given === fact.answer;
@@ -4209,6 +4378,9 @@
         announce(line);
         guard(sit());
         widget.wait(line, () => askNext(""));
+        if (shown) shown.missed(fact);
+        // And on the first miss ever on a walk, the hand points at the lit key (task 9.3).
+        if (look && !drawnHandSeen("walk-miss") && look.hand(widget.answerKey())) markDrawnHand("walk-miss");
         return;
       }
       rights += 1;
@@ -4272,13 +4444,81 @@
       const first = !G.pmWalkedIn(progress0).includes(street.id);
       const lines = G.pmSignLines(street, place.walks.filter((id) => walked.includes(id)).length, place.walks.length);
       const sign = pmPawRow(place, walked, first ? street.id : null, "pm-sign");
-      stage.append(sign);
+      if (shown) shown.signed(sign, said, () => { if (skip) skip(); });
+      else stage.append(sign);
       sign.scrollIntoView({ block: "nearest", behavior: "auto" });
       keep(lines.join(" "));
       announce(lines.join(" "));
       await holdSkippable(G.DOG_BANNER_MS);
-      pmWalkEnd(street, lines, friendJoined ? street.friend : null, carried, first);
+      // In the app's own look the end has this walk's end at its foot (task 9.2), drawn from the record the walk's save returned.
+      const end = look ? look.arrived({ street, scene: Object.assign({}, sceneOf(place), look.scene), end: (scene, x) => pmEndMarkup(scene, x, place, saved, dog, friendJoined ? street.friend : null), leo: (svg, x) => mapLeo(svg, { x, y: GROUND + 2, w: DOG_W, sky: place.scene === "sky" }, dog, G.pmDogLevel(saved).level) }) : null;
+      pmWalkEnd(street, lines, friendJoined ? street.friend : null, carried, first, end);
     }
+  }
+
+  /**
+   * A younger walk's end as it is now that the walk is saved (`now`, the saved record), for the foot of the look's end page
+   * (look.arrived), drawn by `scene` from `x`: the park's pieces at the park, and whoever came along today first of the dogs
+   * who wait, then the friends met there before. As the older walk's endPicture, less the new piece beside Leo: this side
+   * earns none.
+   */
+  function pmEndMarkup(scene, x, place, now, dog, came) {
+    const met = G.placeFriends(G.normalizeDog(now.dog), place.id).filter((id) => id !== came);
+    return endMarkup(scene, x, place.park ? G.parkPieces(now) : [], (came ? ["friend-" + came] : []).concat(endDogs(place, met)));
+  }
+
+  /**
+   * A younger walk in the app's own look (task 9.1 of plans/329-pm-look-and-games.md): hands pmWalkScreen's nodes to the look's
+   * walk (LOOK.walk with the younger option, made before walkStage so the street is drawn by it) and returns what the screen
+   * tells it. The sign is made once, for the pool's widest question and its widest adding line, so nothing moves between
+   * questions or after a miss. Nothing here is said or saved: the screen's own lines and records are the website's.
+   *   look     the look's walk, made with the younger option (scene, light, younger: true)
+   *   parts    each stop's right answers, then the finale's (GamesCore.pmWalkBar)
+   * Returns:
+   *   bar(n)              n right answers: the fill and Leo's face by stops, and "Stop 2 of 6." for a reader
+   *   clear()             a question is up: the adding line is put away
+   *   missed(fact)        a miss waits: a missed take-away's adding line, answer first and in the right key's green
+   *   signed(row, said, skip)   the end sign: the paw prints on the sign, and a tap on the sign ends its hold, as one on
+   *                       the scene does; focus on a key, which goes, moves to the sentence
+   */
+  function pmWalkLook(look, { card, top, bar, stage, widget, pool, parts }) {
+    const digitsOf = (f) => String(f.a).length + String(f.b).length, widest = (list) => list.reduce((a, b) => (digitsOf(b) > digitsOf(a) ? b : a));
+    const adds = pool.map((f) => G.pmAddingFact(f)).filter(Boolean);
+    const under = el("p", "feedback pm-under");
+    look.arrange({
+      card, bar, stage, widget, feedback: under, back: top.querySelector(".pm-home-link"), notches: G.pmWalkBar(parts, 0).ends,
+      says: { fact: widest(pool), sample: adds.length ? pmAddingLine(widest(adds)) : document.createTextNode("") }
+    });
+    const stops = parts.length - 1;
+    return {
+      bar(n) {
+        const at = G.pmWalkBar(parts, n);
+        bar.querySelector("i").style.width = (at.share * 100) + "%";
+        look.progress(at.share * 100);
+        bar.setAttribute("aria-valuetext", at.at < stops ? "Stop " + (at.at + 1) + " of " + stops + "." : "The last part.");
+      },
+      clear() { under.replaceChildren(); },
+      missed(fact) {
+        const adding = G.pmAddingFact(fact);
+        if (adding) under.replaceChildren(pmAddingLine(adding));
+        look.asked();
+      },
+      signed(row, said, skip) {
+        const lost = widget.nodes[1].contains(document.activeElement);
+        look.signed(row);
+        row.parentNode.addEventListener("click", skip);
+        // The keys go with the question here (they stay on the website's), so focus on one would be lost: it moves to the
+        // sentence, inside the card, where Enter, Space, or Escape still ends the hold. Focus anywhere else is left alone.
+        if (lost) { said.tabIndex = -1; said.focus({ preventScroll: true }); }
+      }
+    };
+  }
+
+  /** A missed take-away's adding fact as Play draws it, answer first ("1 + 3 = 4"), with the answer in a span of its own for the look's green. */
+  function pmAddingLine(adding) {
+    const node = factNode(adding, true, "num"), shown = node.firstChild, lead = String(adding.a);
+    shown.replaceChildren(el("span", "pm-add-answer", lead), shown.textContent.slice(lead.length));
+    return node;
   }
 
   /**
@@ -4287,8 +4527,12 @@
    * came along."); the level-up card when one is owed; the end's picture, the park or the place's end with the
    * friends met there; this place's paw prints; and three picture buttons: walk again (the place's next street),
    * the map, and the side's mark. No stars, no count, no time. Its first second takes no tap (pmHoldTaps).
+   *
+   * In the app's own look (task 9.2 of plans/329-pm-look-and-games.md) `end` is what the look's walk gave (look.arrived): the
+   * page is the look's after a round (LOOK.younger.walkEnd), with this walk's end at its foot, its gate's board plain wood; on
+   * the card the paw prints in one row, then walk again and the map; the round arrow home top left. Every word said is the same.
    */
-  function pmWalkEnd(street, lines, friend, carried, first) {
+  function pmWalkEnd(street, lines, friend, carried, first, end = null) {
     teardown();
     const progress = loadProgress();
     const dog = G.normalizeDog(progress.dog);
@@ -4297,8 +4541,9 @@
     const card = pmHoldTaps(el("div", "card pm-end pm-walk-end"), PM_END_SETTLE_MS);
     card.append(el("p", "sr-only", lines.join(" ") + (friend ? " " + G.pmFriendLine(friend) : "")));
     const grew = pmLevelUpCard();
-    if (grew) card.append(grew.node);
-    const picture = pmEndPicture(place, dog);
+    if (grew && !end) card.append(grew.node);   // the app's look draws it over the card (LOOK.younger.walkEnd)
+    // The end's picture is in the card on the website; in the app's look the walk's own end stands at the page's foot.
+    const picture = end ? null : pmEndPicture(place, dog);
     if (picture) card.append(picture);
     card.append(pmPawRow(place, G.pmWalkedIn(progress), first ? street.id : null, "pm-end-paws"));
     const again = pmGoLink(dog, status.level, pmNextAt(place, progress, street.id), carried, "pm-again-walk");
@@ -4309,7 +4554,17 @@
     ways.append(again, toMap, pmHomeLink(G.pmLinkTo(undefined, carried), "big"));
     card.append(ways);
     focusNextScreen = true;
-    show(el("h1", "sr-only", G.pmEndHeading(dog.name, place.id)), card);
+    const heading = el("h1", "sr-only", G.pmEndHeading(dog.name, place.id));
+    if (!end) show(heading, card);
+    else {
+      // The app's own look (task 9.2): its page after a round, the walk's end at its foot. The round arrow stands outside
+      // the card, so the whole page is held for the end's first second, as Play's end is.
+      const page = LOOK.younger.walkEnd({ heading, grew: grew && grew.node, card, end });
+      pmHoldTaps(page.nodes[0], PM_END_SETTLE_MS);
+      show(...page.nodes);
+      page.up();
+      cleanup = page.leave;
+    }
     if (grew) announce(grew.said);
   }
 
@@ -7064,6 +7319,890 @@
       endSession("words", tables, summary);
       resultsScreen(L.results.title, summary, again);
     }
+  }
+
+  // ---------- Fractions (Issue #358, plans/358-fractions.md, Step 3) ----------
+  // A house of its own, in the app's own look only (the website sends its addresses to the table picker, as Tag Shuffle's two
+  // go). The rules, the words and the record's shape are fractions.js (window.Fractions); this block draws them and keeps the
+  // record on the device. Four games, each a round of eight with a Check and a Next, and no clock.
+  const FR = window.Fractions;
+  const FRACTIONS_PATHS = ["/fractions", "/fractions/street", "/fractions/share", "/fractions/lineup", "/fractions/same", "/fractions/half", "/fractions/together"];
+  const FR_SPOT_MIN = 44;   // a part narrower than this (in px) cannot take a finger: Step keys move Leo instead (the owner's pick 3)
+  const FR_MOST_CUTS = 12;  // Share it cuts up to twelfths, grade 4's most parts (Step 7c)
+  // Leo's house and the park's gate at the two ends of a street, and Leo's ball. Drawn small, hidden from readers.
+  const FR_ART = {
+    home: '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 20 L20 6 L36 20 Z" fill="#b4471d" stroke="#17202b" stroke-width="2.5" stroke-linejoin="round"/><rect x="8" y="19" width="24" height="18" fill="#fff" stroke="#17202b" stroke-width="2.5"/><rect x="17" y="25" width="7" height="12" fill="#b4471d" stroke="#17202b" stroke-width="2"/></svg>',
+    park: '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="15" r="11" fill="#3f9a4a" stroke="#17202b" stroke-width="2.5"/><rect x="17.5" y="24" width="5" height="13" fill="#a9784f" stroke="#17202b" stroke-width="2"/><path d="M4 37 H36" stroke="#17202b" stroke-width="2.5"/></svg>',
+    // Half way's mark at 1 half (Step 7c, as drawn), and Put together's cut key.
+    flag: '<svg viewBox="0 0 30 44" aria-hidden="true"><path d="M5 42V4" stroke="#17202b" stroke-width="3" stroke-linecap="round"/><path d="M6 5h19l-5 7 5 7H6z" fill="#e9b949" stroke="#17202b" stroke-width="2.5" stroke-linejoin="round"/></svg>',
+    cut: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3.2" fill="none" stroke="#17202b" stroke-width="2.2"/><circle cx="18" cy="18" r="3.2" fill="none" stroke="#17202b" stroke-width="2.2"/><path d="M8.3 15.8 L18 3 M15.7 15.8 L6 3" stroke="#17202b" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    ball: '<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="#c6dc35" stroke="#17202b" stroke-width="2.5"/><path d="M6 8 C12 12 12 18 6 22 M24 8 C18 12 18 18 24 22" fill="none" stroke="#ffffff" stroke-width="2.2"/></svg>'
+  };
+
+  /** The fourth house on Leo home, after the core's three (look-only, so it is here and not in GamesCore.LEO_HOME_HOUSES): 3/4 on its roof. */
+  const FRACTIONS_HOUSE = Object.freeze({ id: "frac", name: FR.WORDS.house, note: FR.WORDS.houseNote, hash: "#/fractions" });
+
+  /** The picture on its wall: a treat in fourths, three of them colored. A drawing only, hidden from readers by its holder. */
+  function fractionsHousePicture() {
+    const bar = el("span", "fr-treat fr-housebar");
+    for (let i = 0; i < 4; i++) bar.append(el("span", "fr-bit" + (i < 3 ? " fr-shaded" : "")));
+    return bar;
+  }
+
+  /** An address in the Fractions house: its page, or one of its four games, with the level a grown-up named (l=), if any. */
+  function fractionsHref(game, level) {
+    return "#/fractions" + (game ? "/" + game : "") + (level ? "?l=" + level : "");
+  }
+
+  /** The device's fractions record, cleaned. `readOnly` is true for one this version cannot read (a newer one): play goes on, nothing is saved over it. */
+  function loadFractions() {
+    const clean = FR.cleanRecord(load(FR.RECORD_KEY, null));
+    return { record: clean || FR.emptyRecord(), readOnly: clean === null };
+  }
+
+  /**
+   * A fraction drawn stacked (the top number over a bar over the bottom one), hidden from a screen reader, with its name
+   * in words beside it for one. Every fraction a child sees comes through here, so the words are in one table (fractions.js).
+   */
+  function fractionNode(a, b, cls) {
+    const wrap = el("span", "fr-fracwrap" + (cls ? " " + cls : ""));
+    const f = el("span", "fr-frac");
+    f.setAttribute("aria-hidden", "true");
+    f.append(el("span", "fr-num", String(a)), el("span", "fr-den", String(b)));
+    wrap.append(f, el("span", "sr-only", FR.spoken(a, b)));
+    return wrap;
+  }
+
+  /** A drawing from markup (FR_ART), hidden from readers. */
+  function fractionArt(markup, cls) {
+    const n = el("span", cls);
+    n.innerHTML = markup;
+    return n;
+  }
+
+  /**
+   * A street from Leo's house (0) to the park (1), cut into `b` equal parts: the number line the games share.
+   *   labels    "all" (0, every fraction, 1), "ends" (0 and 1), or "none": the names under the ticks. Help fades with knowledge, so
+   *             a key a child knows shows "ends" and the fractions drop away (fractions.js labelsFor).
+   *   press     the ticks 1 to b are buttons (a tap places the marker), else only drawn.
+   *   marker    "leo" or "ball": what stands on the street; setAt(i) moves it to tick i (0 to b).
+   *   small     the short street of Line up's stacked streets and Same spot's top one.
+   *   flag      a tick to stand Half way's flag at (1 of 2 parts: the half), or null.
+   * A tap moves and does not answer: Check answers (the owner's pick 7), so a spot is a toggle (aria-pressed) that can be changed.
+   * Where a part is narrower than FR_SPOT_MIN the spots are hidden and `onFit(false)` tells the game to show Step keys (pick 3);
+   * the road is measured at once and again whenever its width changes.
+   */
+  function fractionsStreet({ b, labels = "all", press = false, marker = null, small = false, flag = null, name, onPick, onFit }) {
+    const s = el("div", "fr-street" + (small ? " fr-small" : ""));
+    s.style.setProperty("--b", b);
+    s.setAttribute("role", "group");
+    s.setAttribute("aria-label", name);
+    const road = el("div", "fr-road");
+    road.append(el("span", "fr-dash"));
+    const parts = [];
+    for (let i = 0; i < b; i++) {
+      const part = el("span", "fr-part");
+      part.style.setProperty("--i", i);
+      road.append(part);
+      parts.push(part);
+    }
+    const spots = [];
+    const names = [];
+    for (let i = 0; i <= b; i++) {
+      const tick = el("span", "fr-tick" + (i === 0 || i === b ? " fr-endtick" : ""));
+      tick.style.setProperty("--i", i);
+      road.append(tick);
+      if (labels === "all" || (labels === "ends" && (i === 0 || i === b))) {
+        const label = el("span", "fr-label" + (i === 0 || i === b ? " fr-keep" : ""));
+        label.style.setProperty("--i", i);
+        label.setAttribute("aria-hidden", "true");
+        if (i === 0) label.textContent = "0"; else if (i === b) label.textContent = "1"; else label.append(fractionNode(i, b).firstChild);
+        road.append(label);
+        names[i] = label;
+      }
+      if (press && i > 0) {
+        const spot = el("button", "fr-spot");
+        spot.type = "button";
+        spot.style.setProperty("--i", i);
+        spot.setAttribute("aria-pressed", "false");
+        spot.setAttribute("aria-label", (i === b ? "the park, " : "") + FR.spoken(i, b));
+        spot.append(el("span", "fr-dot"));
+        spot.addEventListener("click", () => { if (onPick) onPick(i); });
+        road.append(spot);
+        spots[i] = spot;
+      }
+    }
+    let stands = null;
+    if (marker) {
+      stands = el("span", "fr-marker fr-" + marker);
+      stands.setAttribute("aria-hidden", "true");
+      if (marker === "ball") stands.append(fractionArt(FR_ART.ball, "fr-ballart"));
+      else { const coat = G.normalizeDog(loadProgress().dog).coat; stands.append(lookLeo(coat, G.dogLevel(loadProgress(), currentOp).level)); }
+      road.append(stands);
+    }
+    if (flag !== null) {
+      const f = fractionArt(FR_ART.flag, "fr-flag");
+      f.style.setProperty("--i", flag);
+      f.setAttribute("aria-hidden", "true");
+      road.append(f);
+      s.classList.add("fr-flagged");
+    }
+    s.append(fractionArt(FR_ART.home, "fr-end fr-home"), road, fractionArt(FR_ART.park, "fr-end fr-park"));
+
+    let width = 0, observer = null;
+    /** Whether a finger fits a part now, and the names that would run together hidden when it does not. */
+    function measure() {
+      const w = road.getBoundingClientRect().width;
+      if (!w || w === width) return;
+      width = w;
+      s.classList.toggle("fr-crowded", w / b < 34);
+      if (onFit) onFit(w / b >= FR_SPOT_MIN);
+      for (const spot of spots) if (spot) spot.hidden = w / b < FR_SPOT_MIN;
+    }
+    if (press) {
+      if (window.ResizeObserver) { observer = new ResizeObserver(measure); observer.observe(road); }
+      else window.addEventListener("resize", measure);
+      setTimeout(measure, 0);   // the first width, once the street is on the page
+    }
+    return {
+      node: s,
+      /** Moves the marker to tick i and marks that spot pressed, the others not. */
+      setAt(i) {
+        if (stands) { stands.style.setProperty("--i", i); stands.classList.toggle("fr-at-home", i === 0); stands.classList.toggle("fr-at-park", i === b); }
+        spots.forEach((spot, k) => { if (spot) spot.setAttribute("aria-pressed", String(k === i)); });
+      },
+      /** A miss: the right tick ringed and the parts up to it counted aloud on the road (1, 2, 3 of 4). */
+      light(at) {
+        parts.forEach((part, i) => { if (i < at) { part.classList.add("fr-counted"); part.append(el("span", "fr-count", String(i + 1))); } });
+        const ring = el("span", "fr-ring");
+        ring.style.setProperty("--i", at);
+        road.append(ring);
+      },
+      /** After Check: a spot takes no more taps (aria-disabled keeps it on the Tab path, as the other games' answers do). */
+      lock() { for (const spot of spots) if (spot) spot.setAttribute("aria-disabled", "true"); },
+      destroy() { if (observer) observer.disconnect(); window.removeEventListener("resize", measure); }
+    };
+  }
+
+  /** The Fractions house's page: the games on the level (four, and six from level 5), and the level a round will play. The page before every game (the owner's pick 6). */
+  function fractionsHouseScreen(chosen) {
+    const W = FR.WORDS;
+    const { record } = loadFractions();
+    const level = chosen || FR.nextLevel(record);
+    if (LOOK) return lookFractionsHouse(record, level, chosen);
+    const card = el("div", "card fractions-house");
+    card.append(el("p", "lead", W.houseNote), el("p", "fr-level", FR.levelLine(level)));
+    const list = el("div", "actions");
+    FR.gamesAt(level).forEach((id, i) => list.append(link(FR.GAMES[id].name, (i === 0 ? "primary " : "") + "big", fractionsHref(id, chosen))));
+    card.append(list);
+    // A grown-up can play another level. A level named here is played for that round and moves nothing stored.
+    const more = el("details", "fr-grownups");
+    more.append(el("summary", "", "For grown-ups"), el("p", "", "Each game starts at the level the child has reached. To play another level, choose it here."));
+    const levels = el("div", "actions");
+    for (const l of FR.LEVELS) levels.append(link(FR.levelLine(l.n), "", fractionsHref(null, l.n)));
+    more.append(levels);
+    card.append(more);
+    show(el("h1", "", W.house), card);
+  }
+
+  /** The grown-ups' levels: a level named here is played for that round and moves nothing stored. */
+  function fractionsLevels() {
+    const more = el("details", "fr-grownups");
+    more.append(el("summary", "", "For grown-ups"), el("p", "", "Each game starts at the level the child has reached. To play another level, choose it here."));
+    const levels = el("div", "actions look-grown");
+    for (const l of FR.LEVELS) levels.append(link(FR.levelLine(l.n), "", fractionsHref(null, l.n)));
+    more.append(levels);
+    return more;
+  }
+
+  /**
+   * The Fractions house's page in the app's look (Issue #358, Step 4): a page of keys like Play a game, on the house's own street,
+   * the level on the sign, the level's games (four, six from level 5) each with its sticker, the next one yellow (FR.nextGame), and the grown-ups' levels under them.
+   */
+  function lookFractionsHouse(record, level, chosen) {
+    ensureDogArt();
+    const progress = loadProgress(), dog = G.normalizeDog(progress.dog), next = FR.nextGame(record, level);
+    const keys = FR.gamesAt(level).map((id) => {
+      const game = FR.GAMES[id];
+      const picture = pictureOnly(el("span"));
+      picture.append(LOOK.fracSticker(id));
+      return lookKey("fr-" + id, link(game.name, "", fractionsHref(id, chosen)), game.name, [], { next: id === next, picture });
+    });
+    const heading = el("h2", "", "Pick a game");
+    heading.id = "look-fr-games";
+    showLookPage(LOOK.tables({
+      page: "play", house: "frac", heading: el("h1", "", FR.WORDS.house), tag: "", line: FR.levelLine(level),
+      back: link(HOME_WORD, "", leoHref()), settings: null, leo: happyLeo(dog.coat, G.leoHomeLevel(progress, PLUS_MINUS_ON)), road: SCENES.street.path,
+      groups: [{ heading, keys }], foot: [fractionsLevels()]
+    }));
+  }
+
+  /**
+   * Shows a Fractions screen: on the website's card, or in the app's look on the titled page (the sky, the game's name on the
+   * sign, and a round button back to the house). Returns what to call as it goes.
+   */
+  function fractionsShow(name, card, chosen) {
+    if (!LOOK) { show(el("h1", "", name), card); return () => {}; }
+    // The round button back to the house is the way out, so a round's own Quit goes: two ways out would say two things.
+    const quit = card.querySelector(".quiz-head > .quiet");
+    if (quit) quit.remove();
+    const page = LOOK.titled(el("h1", "", name), link("Back", "", fractionsHref(null, chosen)), { tag: FR.WORDS.house });
+    show(page.head, card);
+    page.up();
+    return page.leave;
+  }
+
+  /**
+   * One round of one game: eight items from fractions.js' round (a miss comes back three to five later, in another picture), each
+   * asked, checked, and answered with a line in words on the same picture. The game's own picture and controls are `build(ctx)`.
+   * A tap places, Check answers, Next goes on; the answer is saved as it happens, so quitting early keeps what was learned.
+   */
+  function fractionsScreen(game, chosen) {
+    const W = FR.WORDS;
+    const name = FR.GAMES[game].name;
+    const stored = loadFractions();
+    let record = stored.record;
+    const level = FR.playLevel(game, chosen || FR.nextLevel(record));   // a grade 4 game below its first level plays at its first
+    const dog = G.normalizeDog(loadProgress().dog).name;
+    ensureDogArt();   // Leo stands on the street (his drawing is the look's own)
+    const round = FR.fractionRound(game, level, () => record.stats, G.mulberry32((Date.now() ^ 0x2f6e2b1) & 0x7fffffff));
+    const total = FR.FRACTIONS_COUNT;
+    const results = [];   // { item, right }, one for each answer
+    let item = null, stage = null, phase = "ask";
+
+    const count = el("span", "count num");
+    const { head, bar, fill } = quizHead("Progress", [count]);
+    bar.setAttribute("aria-valuemax", String(total));
+    // The sign: what is asked, and the fraction large where one is the question. It takes the focus at each item, so a reader starts with its words.
+    const sign = el("div", "fr-sign");
+    sign.tabIndex = -1;
+    const big = el("div", "fr-big");
+    const ask = el("p", "fr-ask");
+    sign.append(big, ask);
+    const board = el("div", "fr-board");
+    const line = el("p", "feedback fr-line");
+    const extras = el("div", "fr-extras");
+    // Its own class, never .btn: .btn[aria-disabled] turns off pointer events, and a Check that is not ready must still take a press to say what is missing.
+    const check = el("button", "fr-check", W.check);
+    check.type = "button";
+    check.addEventListener("click", pressCheck);
+    const next = freshPressOnly(btn(W.next, "primary big fr-next", pressNext));
+    const keys = el("div", "fr-keys");
+    keys.append(extras, check, next);
+    const card = el("div", "card quiz fractions");
+    card.append(head, sign, board, line, keys);
+    const leave = fractionsShow(name, card, chosen);
+    cleanup = () => { if (stage) stage.destroy(); leave(); };
+    drawItem();
+    focusForQuestion(sign, []);
+
+    /** Makes the next item and draws it. */
+    function drawItem() {
+      if (stage) stage.destroy();
+      item = round.next();
+      board.replaceChildren();
+      extras.replaceChildren();
+      stage = FRACTIONS_GAMES[game]({ item, dog, board, extras, changed: sync });
+      phase = "ask";
+      line.className = "feedback fr-line";
+      line.textContent = "";
+      check.hidden = false;
+      next.hidden = true;
+      sync();
+      progress();
+      sign.focus({ preventScroll: true });
+    }
+
+    /** The sign, the big fraction and Check as the game's picture now has them. */
+    function sync() {
+      ask.textContent = stage.ask();
+      big.replaceChildren(...(stage.big ? [stage.big()] : []));
+      check.textContent = stage.checkLabel ? stage.checkLabel() : W.check;
+      // aria-disabled and not the attribute: it keeps the key on the Tab path, and a press says what is missing.
+      check.classList.toggle("not-ready", stage.missing() !== "");
+      if (stage.missing()) check.setAttribute("aria-disabled", "true"); else check.removeAttribute("aria-disabled");
+    }
+
+    function progress() {
+      const done = results.length;
+      fill.style.width = (done / total * 100) + "%";
+      bar.setAttribute("aria-valuenow", String(done));
+      count.textContent = done + " of " + total;
+    }
+
+    /** A line under the board that answers nothing (what is missing, a way found already): shown and said, and the item stays. */
+    function say(text) { line.className = "feedback fr-line"; line.textContent = text; announce(text); }
+
+    function pressCheck() {
+      if (phase !== "ask") return;
+      if (stage.advance && stage.advance()) { sync(); return; }   // a step before the answer (Share it's cut, then color)
+      const gap = stage.missing();
+      if (gap) return say(gap);
+      const result = FR.check(item, stage.answer());
+      // A way found already (Put together) is neither right nor a miss: it is said kindly, nothing is recorded, and the item stays.
+      if (result.nothing) return say(result.line);
+      phase = "checked";
+      record = FR.recordAnswerIn(record, item.key, result.right, Date.now());
+      if (!stored.readOnly) save(FR.RECORD_KEY, record);
+      round.settle(item, result.right);
+      results.push({ item, right: result.right });
+      stage.reveal(result);
+      // Green says right; a miss is plain, never red (the full-app critique): the line says why and the picture shows it.
+      line.className = "feedback fr-line" + (result.right ? " good" : "");
+      line.textContent = result.line;
+      announce(result.line);
+      check.hidden = true;
+      next.hidden = false;
+      next.textContent = round.done ? W.done : W.next;
+      progress();
+      next.focus({ preventScroll: true });
+    }
+
+    function pressNext() {
+      if (phase !== "checked") return;
+      if (round.done) return finish();
+      drawItem();
+    }
+
+    /** The end: the session and the level saved, then the results. */
+    function finish() {
+      const right = results.filter((r) => r.right).length;
+      record = FR.recordSession(record, { at: Date.now(), game, level, right, of: results.length });
+      record = Object.assign({}, record, { level: FR.nextLevel(record) });
+      if (!stored.readOnly) save(FR.RECORD_KEY, record);
+      fractionsResults(game, chosen, results);
+    }
+  }
+
+  /** What a round found, in words and never a time, the ones to look at again, and the way on. */
+  function fractionsResults(game, chosen, results) {
+    teardown();
+    const right = results.filter((r) => r.right).length;
+    const card = el("div", "card fractions-results");
+    card.append(el("p", "lead", FR.resultLine(right, results.length)));
+    const missed = [...new Map(results.filter((r) => !r.right).map((r) => [r.item.key, r.item])).values()];
+    if (missed.length) {
+      card.append(el("h2", "", "Ones to look at again"));
+      const list = el("ul", "fact-list");
+      for (const item of missed) list.append(el("li", "fact-chip", FR.itemName(item)));
+      card.append(list);
+    }
+    const actions = el("div", "actions");
+    actions.append(link("Again", "primary big", fractionsHref(game, chosen)), link(FR.WORDS.house, "big", fractionsHref()));
+    card.append(actions);
+    focusNextScreen = true;   // the run is over: move to the results' heading
+    cleanup = fractionsShow(FR.GAMES[game].name, card, chosen);
+  }
+
+  /** The four games' pictures and controls, one for each game: build(ctx) -> { ask, big?, missing, answer, reveal, advance?, checkLabel?, destroy }. */
+  const FRACTIONS_GAMES = {
+    /** Street line: Leo's street in b parts; put him at a of them. */
+    street({ item, dog, board, extras, changed }) {
+      const W = FR.WORDS;
+      let at = 0;
+      const road = fractionsStreet({ b: item.b, labels: item.labels, press: true, marker: "leo", name: "The street, " + FR.partsLine(item.b), onPick: move, onFit: (fits) => { back.hidden = on.hidden = fits; } });
+      const back = btn(W.partBack, "fr-step", () => move(at - 1));
+      const on = btn(W.partOn, "fr-step", () => move(at + 1));
+      back.hidden = on.hidden = true;
+      extras.append(back, on);
+      board.append(road.node);
+      let locked = false;
+      road.setAt(0);
+      /** A tap or a step places Leo; the answer waits for Check. */
+      function move(i) {
+        if (locked) return;
+        at = Math.max(0, Math.min(item.b, i));
+        road.setAt(at);
+        changed();
+      }
+      return {
+        ask: () => FR.askLine(item, undefined, dog),
+        big: () => fractionNode(item.a, item.b),
+        missing: () => (at < 1 ? W.tapSpot : ""),
+        answer: () => ({ at }),
+        reveal(result) { locked = true; road.lock(); back.setAttribute("aria-disabled", "true"); on.setAttribute("aria-disabled", "true"); if (result.show) road.light(result.show.ring); },
+        destroy: () => road.destroy()
+      };
+    },
+
+    /** Share it: cut a treat into b equal parts and color a of them (build), or tap the treat that gives every dog the same (spot). */
+    share({ item, dog, board, extras, changed }) {
+      const W = FR.WORDS;
+      const dogs = el("div", "fr-dogs");
+      dogs.setAttribute("aria-hidden", "true");
+      for (let i = 0; i < item.b; i++) dogs.append(el("span", "fr-dog"));
+      if (item.task === "spot") return shareSpot(item, dogs, board, changed);
+      let parts = 1, step = "cut", locked = false;
+      const shaded = new Set();
+      const treat = el("div", "fr-treat");
+      const said = el("p", "fr-say");
+      const fewer = btn(W.fewerCuts, "fr-step", () => cut(-1));
+      const more = btn(W.moreCuts, "fr-step", () => cut(1));
+      // Where a part is narrower than a finger (tenths and twelfths on an iPhone), the parts are colored from the left by two keys, as Step keys move Leo.
+      const colorMore = btn(W.colorMore, "fr-step", () => color(1));
+      const colorLess = btn(W.colorLess, "fr-step", () => color(-1));
+      extras.append(fewer, more, colorMore, colorLess);
+      board.append(dogs, treat, said);
+      const observer = window.ResizeObserver ? new ResizeObserver(() => { if (step === "color" && !locked) draw(); }) : null;
+      if (observer) observer.observe(treat);
+      draw();
+      /** More or fewer cuts, from one part to twelve. The cuts are equal: the treat is only ever cut into equal parts here. */
+      function cut(by) {
+        if (locked || step !== "cut") return;
+        parts = Math.max(1, Math.min(FR_MOST_CUTS, parts + by));
+        draw();
+        changed();
+      }
+      /** One more part colored (the first not colored) or one less (the last colored), for the keys. */
+      function color(by) {
+        if (locked || step !== "color") return;
+        if (by > 0) { const i = [...Array(parts).keys()].find((k) => !shaded.has(k)); if (i !== undefined) shaded.add(i); }
+        else if (shaded.size) shaded.delete(Math.max(...shaded));
+        draw();
+        announce(FR.coloredLine(shaded.size));
+        changed();
+      }
+      /**
+       * Whether a finger fits a part of the treat now: its inside width (the border is no part's), less the 3 px line between each two
+       * parts, shared by the parts. Unmeasured (off the page) counts as fitting.
+       */
+      function fits(n) { const w = treat.clientWidth; return !w || (w - 3 * (n - 1)) / n >= FR_SPOT_MIN; }
+      /** Draws the treat in `parts` equal parts, the colored ones filled; in the color step each part is a button where a finger fits one. */
+      function draw(solution) {
+        const n = solution ? solution.parts : parts, on = solution ? new Set(solution.shaded) : shaded;
+        const tapping = step === "color" && !locked && fits(n);
+        treat.replaceChildren();
+        for (let i = 0; i < n; i++) {
+          const bit = el(tapping ? "button" : "span", "fr-bit" + (on.has(i) ? " fr-shaded" : ""));
+          if (tapping) {
+            bit.type = "button";
+            bit.setAttribute("aria-pressed", String(on.has(i)));
+            bit.setAttribute("aria-label", "part " + (i + 1) + " of " + n + (on.has(i) ? ", colored" : ""));
+            bit.addEventListener("click", () => { if (on.has(i)) on.delete(i); else on.add(i); draw(); changed(); });
+          }
+          treat.append(bit);
+        }
+        said.textContent = step === "cut" ? FR.partsLine(n) : FR.coloredLine(on.size);
+        fewer.hidden = more.hidden = step !== "cut" || locked;
+        colorMore.hidden = colorLess.hidden = step !== "color" || locked || tapping;
+        fewer.classList.toggle("not-ready", parts <= 1);
+        more.classList.toggle("not-ready", parts >= FR_MOST_CUTS);
+        if (parts <= 1) fewer.setAttribute("aria-disabled", "true"); else fewer.removeAttribute("aria-disabled");
+        if (parts >= FR_MOST_CUTS) more.setAttribute("aria-disabled", "true"); else more.removeAttribute("aria-disabled");
+      }
+      return {
+        ask: () => FR.askLine(item, step, dog),
+        checkLabel: () => (step === "cut" ? W.done : W.check),
+        // The cut step ends with Done, which is the key that answers in the color step, so there is only one key to look for.
+        advance() { if (step !== "cut") return false; step = "color"; draw(); return true; },
+        missing: () => (step === "color" && shaded.size === 0 ? W.colorFirst : ""),
+        answer: () => ({ parts, shaded: [...shaded] }),
+        reveal(result) {
+          locked = true;
+          // A miss shows the treat as it should have been: cut into b equal parts and a of them colored.
+          if (!result.right) draw({ parts: item.b, shaded: Array.from({ length: item.a }, (_, i) => i) }); else draw();
+        },
+        destroy() { if (observer) observer.disconnect(); }
+      };
+    },
+
+    /** Line up: tap the fractions from least to most; Show me stacks the streets so each can be seen. */
+    lineup({ item, board, extras, changed }) {
+      const W = FR.WORDS;
+      const key = (f) => f.a + "/" + f.b;
+      const slots = item.answer.map(() => null);   // the fraction in each place, or null
+      let locked = false, shown = false, order = item.shown;
+      const cards = el("div", "fr-cards");
+      const places = el("div", "fr-slots");
+      const streets = el("div", "fr-stack");
+      streets.hidden = true;
+      const showMe = btn(W.showMe, "", () => { shown = !shown; drawStreets(); });
+      showMe.setAttribute("aria-expanded", "false");
+      extras.append(showMe);
+      board.append(cards, places, streets);
+      draw();
+      /** The cards (one for each fraction, until it is placed) and the places, from least to most. */
+      function draw() {
+        cards.replaceChildren();
+        places.replaceChildren();
+        for (const f of item.shown) {
+          const used = slots.includes(key(f));
+          const card = el("button", "btn fr-card" + (used ? " fr-used" : ""));
+          card.type = "button";
+          card.append(fractionNode(f.a, f.b));
+          if (used) card.setAttribute("aria-disabled", "true");
+          card.addEventListener("click", () => place(f));
+          cards.append(card);
+        }
+        slots.forEach((k, i) => {
+          const spot = el("button", "fr-slot" + (k ? " fr-filled" : ""));
+          spot.type = "button";
+          const label = i === 0 ? W.least : i === slots.length - 1 ? W.most : "";
+          if (label) spot.append(el("span", "fr-slotname", label));
+          const f = k && item.answer.find((x) => key(x) === k);
+          if (f) spot.append(fractionNode(f.a, f.b));
+          spot.setAttribute("aria-label", (label ? label + ", " : "") + (f ? FR.spoken(f.a, f.b) : "empty"));
+          spot.addEventListener("click", () => { if (!locked && slots[i]) { slots[i] = null; draw(); changed(); } });
+          places.append(spot);
+        });
+      }
+      /** A tapped card goes in the first empty place; a tapped place takes its card back. */
+      function place(f) {
+        if (locked || slots.includes(key(f))) return;
+        const i = slots.indexOf(null);
+        if (i < 0) return;
+        slots[i] = key(f);
+        draw();
+        announce(FR.spoken(f.a, f.b) + ", place " + (i + 1));
+        changed();
+      }
+      /** Each fraction's own street, the same length, one over the other, so what is least can be seen. */
+      function drawStreets() {
+        showMe.textContent = shown ? W.hideStreets : W.showMe;
+        showMe.setAttribute("aria-expanded", String(shown));
+        streets.hidden = !shown;
+        streets.replaceChildren();
+        if (!shown) return;
+        for (const f of order) {
+          const row = el("div", "fr-stackrow");
+          const street = fractionsStreet({ b: f.b, labels: "none", marker: "ball", small: true, name: "Street of " + FR.spoken(f.a, f.b) });
+          street.setAt(f.a);
+          row.append(el("span", "fr-stacklabel"), street.node);
+          row.firstChild.append(fractionNode(f.a, f.b));
+          streets.append(row);
+        }
+      }
+      return {
+        ask: () => FR.askLine(item),
+        missing: () => (slots.includes(null) ? W.fillAll : ""),
+        answer: () => ({ order: slots.slice() }),
+        reveal(result) {
+          locked = true;
+          for (const c of cards.children) c.setAttribute("aria-disabled", "true");
+          // After a miss the streets show, in the right order, always (the owner's pick 5).
+          if (!result.right) { shown = true; order = item.answer; drawStreets(); showMe.hidden = true; }
+        },
+        destroy() {}
+      };
+    },
+
+    /** Same spot: Leo is at one fraction on one street; put the ball at the same spot on a street cut another way. */
+    same({ item, dog, board, extras, changed }) {
+      const W = FR.WORDS;
+      let at = 0, locked = false;
+      const top = fractionsStreet({ b: item.given.b, labels: item.labels, marker: "leo", small: true, name: "Leo's street, " + FR.partsLine(item.given.b) });
+      top.setAt(item.given.a);
+      const bottom = fractionsStreet({ b: item.want.b, labels: item.labels, press: true, marker: "ball", small: true, name: "The other street, " + FR.partsLine(item.want.b), onPick: move, onFit: (fits) => { back.hidden = on.hidden = fits; } });
+      const back = btn(W.partBack, "fr-step", () => move(at - 1));
+      const on = btn(W.partOn, "fr-step", () => move(at + 1));
+      back.hidden = on.hidden = true;
+      extras.append(back, on);
+      const two = el("div", "fr-two");
+      two.append(top.node, bottom.node);
+      board.append(two);
+      bottom.setAt(0);
+      function move(i) {
+        if (locked) return;
+        at = Math.max(0, Math.min(item.want.b, i));
+        bottom.setAt(at);
+        changed();
+      }
+      return {
+        ask: () => FR.askLine(item, undefined, dog),
+        big: () => fractionNode(item.given.a, item.given.b),
+        missing: () => (at < 1 ? W.tapSpot : ""),
+        answer: () => ({ at }),
+        reveal(result) {
+          locked = true;
+          bottom.lock();
+          back.setAttribute("aria-disabled", "true");
+          on.setAttribute("aria-disabled", "true");
+          // A miss joins the two streets at the same spot with a dashed line, and rings the right tick below.
+          if (result.show) { two.style.setProperty("--x", result.show.join / item.want.b); two.classList.add("fr-joined"); bottom.light(result.show.join); }
+        },
+        destroy() { top.destroy(); bottom.destroy(); }
+      };
+    },
+
+    /**
+     * Half way (4.NF.A.2, Step 7c): a street with a flag at 1 half. Each of two cards goes to its side of the half (less than, the
+     * same as, more than: the owner's pick 1), then the sign between the two cards. Done ends the sort, Check answers the sign;
+     * a miss shows each fraction on a bar of one length with the half marked down through both (pick 2).
+     */
+    half({ item, board, changed }) {
+      const W = FR.WORDS;
+      const SIDES = [["less", W.lessThan], ["same", W.sameAs], ["more", W.moreThan]];
+      const SIGNS = [["<", W.signLess], ["=", W.signSame], [">", W.signMore]];
+      const sides = [null, null];
+      let picked = -1, sign = null, step = "sort", locked = false;
+      board.classList.add("fr-tight");
+      const road = fractionsStreet({ b: 2, labels: "all", small: true, flag: 1, name: FR.flagLine() });
+      const cards = el("div", "fr-cards fr-halfcards");
+      const trays = el("div", "fr-trays");
+      const signs = el("div", "fr-signs");
+      const bars = el("div", "fr-halfstack");
+      board.append(road.node, cards, trays, signs, bars);
+      const spokenSide = (words) => words + " " + FR.spoken(1, 2);
+      draw();
+      /** "Less than" and a stacked 1/2: a side's name as it is seen, with "Less than one half" for a reader. */
+      function sideName(words) {
+        const n = el("span", "fr-trayname");
+        n.setAttribute("aria-hidden", "true");
+        n.append(el("span", "", words), fractionNode(1, 2).firstChild);
+        return n;
+      }
+      /** The cards, the sides, and the signs, as the step has them. */
+      function draw() {
+        cards.replaceChildren();
+        trays.replaceChildren();
+        signs.replaceChildren();
+        cards.hidden = step !== "sort";
+        signs.hidden = step !== "sign";
+        trays.className = "fr-trays" + (step === "sign" ? " fr-compare" : "");
+        if (step === "sort") {
+          item.cards.forEach((f, i) => {
+            const card = el("button", "btn fr-card" + (sides[i] ? " fr-used" : "") + (picked === i ? " fr-picked" : ""));
+            card.type = "button";
+            card.append(fractionNode(f.a, f.b));
+            card.setAttribute("aria-pressed", String(picked === i));
+            if (sides[i] || locked) card.setAttribute("aria-disabled", "true");
+            card.addEventListener("click", () => { if (locked || sides[i]) return; picked = picked === i ? -1 : i; draw(); changed(); });
+            cards.append(card);
+          });
+          for (const [side, words] of SIDES) {
+            const tray = el("button", "fr-tray");
+            tray.type = "button";
+            tray.append(sideName(words));
+            const inIt = item.cards.map((f, i) => [f, i]).filter(([, i]) => sides[i] === side);
+            for (const [f] of inIt) tray.append(fractionNode(f.a, f.b, "fr-in"));
+            tray.setAttribute("aria-label", spokenSide(words) + (inIt.length ? ", " + inIt.map(([f]) => FR.spoken(f.a, f.b)).join(", ") : ""));
+            if (locked) tray.setAttribute("aria-disabled", "true");
+            tray.addEventListener("click", () => put(side, inIt));
+            trays.append(tray);
+          }
+        } else {
+          // The sign step reads across: the first card on its side, the box for the sign, the second on its side.
+          item.cards.forEach((f, i) => {
+            const box = el("div", "fr-tray");
+            box.append(sideName(SIDES.find(([s]) => s === sides[i])[1]), fractionNode(f.a, f.b, "fr-in"));
+            trays.append(box);
+            if (i === 0) { const blank = el("span", "fr-blank", sign || "?"); blank.setAttribute("aria-hidden", "true"); trays.append(blank); }
+          });
+          for (const [s, words] of SIGNS) {
+            const said = FR.signSaid(s);
+            const key = el("button", "btn fr-signkey" + (sign === s ? " fr-picked" : ""));
+            key.type = "button";
+            key.append(el("span", "fr-sym", s), el("span", "fr-symword", words));
+            key.setAttribute("aria-label", said);
+            key.setAttribute("aria-pressed", String(sign === s));
+            if (locked) key.setAttribute("aria-disabled", "true");
+            key.addEventListener("click", () => { if (locked) return; sign = s; draw(); announce(said); changed(); });
+            signs.append(key);
+          }
+        }
+      }
+      /** A tap on a side: the picked card goes there; with none picked, the side gives its card back. */
+      function put(side, inIt) {
+        if (locked || step !== "sort") return;
+        if (picked >= 0) {
+          sides[picked] = side;
+          const f = item.cards[picked];
+          announce(FR.spoken(f.a, f.b) + ", " + spokenSide(SIDES.find(([x]) => x === side)[1]));
+          picked = -1;
+        } else if (inIt.length) sides[inIt[0][1]] = null;
+        draw();
+        changed();
+      }
+      return {
+        ask: () => FR.askLine(item, step === "sign" ? "sign" : undefined),
+        checkLabel: () => (step === "sort" ? W.done : W.check),
+        // Done ends the sort once both cards are on a side; the answer is the sides and the sign together, checked once.
+        advance() { if (step !== "sort" || sides.includes(null)) return false; step = "sign"; draw(); return true; },
+        missing: () => (step === "sort" ? (sides.includes(null) ? W.tapSide : "") : (sign ? "" : W.tapSign)),
+        answer: () => ({ sides: sides.slice(), sign }),
+        reveal(result) {
+          locked = true;
+          draw();
+          if (result.right) return;
+          for (const key of signs.children) if (key.querySelector(".fr-sym").textContent === result.show.sign) key.classList.add("fr-ringed");
+          // Each fraction on its own bar, one length, the half marked down through both: where each stands is seen.
+          for (const f of item.cards) {
+            const row = el("div", "fr-halfrow");
+            row.append(fractionNode(f.a, f.b, "fr-rowfrac"), fractionBar(f.b, f.a, FR.barLine(f.a, f.b)));
+            bars.append(row);
+          }
+          const mark = el("span", "fr-halfline");
+          mark.setAttribute("aria-hidden", "true");
+          mark.append(fractionNode(1, 2, "fr-halftag"));
+          bars.append(mark);
+        },
+        destroy: () => road.destroy()
+      };
+    },
+
+    /** Put together (4.NF.B.3a, b, Step 7c): make a fraction from its unit pieces, or cut one that is built a new way. */
+    together({ item, board, extras, changed }) {
+      board.classList.add("fr-tight");
+      return item.task === "split" ? takeApart(item, board, changed) : buildUp(item, board, extras, changed);
+    }
+  };
+
+  /** A treat as a bar of `b` equal parts, the first `shaded` colored, named for a reader as one picture. */
+  function fractionBar(b, shaded, name) {
+    const bar = el("div", "fr-treat fr-bar");
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", name);
+    for (let i = 0; i < b; i++) bar.append(el("span", "fr-bit" + (i < shaded ? " fr-shaded" : "")));
+    return bar;
+  }
+
+  /** Put together, build: Add 1 fourth puts a piece in the treat, Take one off takes the last back, and the sum grows under it. */
+  function buildUp(item, board, extras, changed) {
+    const W = FR.WORDS;
+    let n = 0, locked = false;
+    const holder = el("div");   // the bar is drawn again at each change; it stands in this
+    const sum = el("p", "fr-eq");
+    const add = btn(FR.addLine(item.b), "fr-step", () => put(1));
+    const off = btn(W.takeOne, "fr-step", () => put(-1));
+    extras.append(add, off);
+    board.append(holder, sum);
+    draw(0);
+    function put(by) {
+      if (locked) return;
+      const was = n;
+      n = Math.max(0, Math.min(item.b, n + by));
+      if (n === was) return;
+      draw(n);
+      announce(n ? FR.said(n, item.b) : W.addFirst);
+      changed();
+    }
+    /** The treat with `k` pieces in, each named 1/b, and the sum: 1/4 + 1/4 = 2/4. */
+    function draw(k) {
+      const bar = fractionBar(item.b, k, FR.builtLine(k, item.b));
+      bar.classList.add("fr-tagged");
+      bar.style.setProperty("--b", item.b);   // the tags size themselves to a part (app.css, .fr-tag)
+      [...bar.children].slice(0, k).forEach((bit) => bit.append(fractionNode(1, item.b, "fr-tag")));
+      holder.replaceChildren(bar);
+      sum.replaceChildren();
+      if (!k) sum.textContent = W.addFirst;
+      for (let i = 0; i < k; i++) { if (i) sum.append(" " + W.plus + " "); sum.append(fractionNode(1, item.b)); }
+      if (k > 1) sum.append(" = ", fractionNode(k, item.b));
+      for (const [key, stop] of [[add, k >= item.b], [off, k <= 0]]) {
+        key.classList.toggle("not-ready", stop);
+        if (stop || locked) key.setAttribute("aria-disabled", "true"); else key.removeAttribute("aria-disabled");
+      }
+    }
+    return {
+      ask: () => FR.askLine(item),
+      big: () => fractionNode(item.a, item.b),
+      missing: () => (n ? "" : W.addFirst),
+      answer: () => ({ pieces: n }),
+      // A miss shows the treat as it should be: a pieces in, and their sum.
+      reveal(result) { locked = true; draw(result.right ? n : item.a); },
+      destroy() {}
+    };
+  }
+
+  /**
+   * Put together, take apart: the fraction as it was built, a piece of each part, with a cut key under each join. A key joins or
+   * cuts there; the pieces between cuts are named and summed. A new way is right; a way found already counts as nothing.
+   */
+  function takeApart(item, board, changed) {
+    const W = FR.WORDS;
+    const a = item.a, b = item.b;
+    const cuts = new Set(Array.from({ length: a - 1 }, (_, j) => j + 1));   // a cut at every join: it starts as it was built
+    const found = item.found.slice();
+    let locked = false;
+    const whole = fractionBar(b, a, FR.wholeLine(a, b));
+    whole.classList.add("fr-whole");
+    const row = el("div", "fr-apart");
+    row.style.setProperty("--a", a);
+    const eq = el("p", "fr-eq");
+    const list = el("div", "fr-found");
+    board.append(whole, row, eq, list);
+    draw();
+    /** The pieces' sizes in parts, left to right. */
+    function pieces() {
+      const edges = [0, ...[...cuts].sort((x, y) => x - y), a];
+      return edges.slice(1).map((e, i) => e - edges[i]);
+    }
+    function draw() {
+      row.replaceChildren();
+      let from = 0;
+      for (const size of pieces()) {
+        const piece = el("span", "fr-piece");
+        piece.style.setProperty("--from", from);
+        piece.style.setProperty("--n", size);
+        piece.setAttribute("aria-hidden", "true");
+        for (let u = 0; u < size; u++) piece.append(el("span", "fr-unit"));
+        piece.append(fractionNode(size, b, "fr-piecename"));
+        row.append(piece);
+        from += size;
+      }
+      for (let j = 1; j < a; j++) {
+        const cut = el("button", "fr-cut");
+        cut.type = "button";
+        cut.style.setProperty("--j", j);
+        cut.setAttribute("aria-pressed", String(cuts.has(j)));
+        cut.setAttribute("aria-label", FR.cutLine(j, b));
+        if (locked) cut.setAttribute("aria-disabled", "true");
+        cut.append(fractionArt(FR_ART.cut, "fr-cutart"));
+        cut.addEventListener("click", () => {
+          if (locked) return;
+          if (cuts.has(j)) cuts.delete(j); else cuts.add(j);
+          draw();
+          announce(FR.wayLine(pieces(), b));
+          changed();
+        });
+        row.append(cut);
+      }
+      eq.replaceChildren(fractionNode(a, b), " = ");
+      pieces().forEach((size, i) => { if (i) eq.append(" " + W.plus + " "); eq.append(fractionNode(size, b)); });
+      list.replaceChildren(el("span", "fr-foundhead", W.found));
+      for (const way of found) {
+        const chip = el("span", "fr-foundway");
+        way.forEach((size, i) => { if (i) chip.append(W.plus); chip.append(fractionNode(size, b)); });
+        list.append(chip);
+      }
+    }
+    return {
+      ask: () => FR.askLine(item),
+      big: () => fractionNode(a, b),
+      // One piece is no way to take it apart: Check says so, and nothing is checked.
+      missing: () => (cuts.size ? "" : W.cutTwo),
+      answer: () => ({ pieces: pieces() }),
+      reveal(result) { locked = true; if (result.right) found.push(pieces()); draw(); },
+      destroy() {}
+    };
+  }
+
+  /** Share it's second kind: three treats cut into the same number of parts, one cut equally; tap the fair one. */
+  function shareSpot(item, dogs, board, changed) {
+    const W = FR.WORDS;
+    let picked = -1, locked = false;
+    const treats = el("div", "fr-treats");
+    board.append(dogs, treats);
+    const buttons = item.treats.map((sizes, i) => {
+      const treat = el("button", "fr-treat");
+      treat.type = "button";
+      treat.setAttribute("aria-label", FR.treatLine(i + 1, sizes));
+      treat.setAttribute("aria-pressed", "false");
+      sizes.forEach((w) => { const bit = el("span", "fr-bit"); bit.style.flexGrow = String(w); treat.append(bit); });
+      treat.addEventListener("click", () => { if (locked) return; picked = i; buttons.forEach((b, k) => { b.setAttribute("aria-pressed", String(k === i)); b.classList.toggle("fr-picked", k === i); }); changed(); });
+      treats.append(treat);
+      return treat;
+    });
+    return {
+      ask: () => FR.askLine(item),
+      missing: () => (picked < 0 ? W.tapTreat : ""),
+      answer: () => ({ pick: picked }),
+      reveal(result) {
+        locked = true;
+        for (const b of buttons) b.setAttribute("aria-disabled", "true");
+        if (!result.right) buttons[result.show.fair].classList.add("fr-ringed");
+      },
+      destroy() {}
+    };
   }
 
   // ---------- Results ----------
@@ -15093,6 +16232,7 @@
       for (const k of [PROGRESS_KEY, TABLES_KEY, SETTINGS_KEY, ASIDE_KEY, ACCOUNT_KEY, LOG_KEY]) {
         try { localStorage.removeItem(k); } catch { /* storage blocked: nothing was saved */ }
       }
+      try { localStorage.removeItem(FR.RECORD_KEY); } catch { /* blocked */ }   // fractions' own device-only record (#358)
       logChecked = false;
       settingsMemo = null;   // the settings and progress kept in memory go too, so nothing writes them back
       progressMemo = null;

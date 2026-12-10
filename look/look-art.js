@@ -15,11 +15,12 @@
 (() => {
   const INK = "#17202b";
   const TREE = "#2f8a4c", TRUNK = "#8b5e3c", GRASS = "#9fd196", HEDGE = "#5fa657", WOOD = "#a9784f";
+  const PLANK = "#c99a6b";   // a nameless gate's board: WOOD made lighter, as task 9.0 drew it
   /** What a sign with a place's name on it is painted. On a map yellow is the one next thing; the gate at a walk's end has it too. */
   const YELLOW = "#f5c13e";
   const GOLD = "#f5c13e";              // a prize. Nothing gold is pressed
   // Each side's roof, as look.css has it on Home; pm's is --look-pm (plans/329-pm-look-and-games.md, task 3.2).
-  const SIDE = { mul: "#2c5ba6", div: "#6a4fa3", pm: "#16733d" };
+  const SIDE = { mul: "#2c5ba6", div: "#6a4fa3", pm: "#16733d", frac: "#b4471d" };   // frac: the Fractions house (Issue #358)
   /** A seal's sixteen points, round a middle of 50, 50: the certificate's own. */
   const BURST = Array.from({ length: 32 }, (_, i) => { const a = Math.PI * i / 16 - Math.PI / 2, r = i % 2 ? 41 : 49; return (i ? "L" : "M") + (50 + r * Math.cos(a)).toFixed(1) + " " + (50 + r * Math.sin(a)).toFixed(1); }).join("") + "Z";
   /**
@@ -80,11 +81,15 @@
     return '<g transform="translate(' + x + " " + g + ") scale(" + k + ')"><rect x="-4" y="-26" width="' + (n * 18 + 4) + '" height="6" fill="#fff" stroke="#8f98a5"/>' + boards + "</g>";
   }
 
-  /** The gate a walk ends under, with the place's name on a board `w` wide, as big as `size`, and `up` higher than the park's. Leo stops between its posts. */
+  /**
+   * The gate a walk ends under, with the place's name on a board `w` wide, as big as `size`, and `up` higher than the park's. Leo stops between its posts.
+   * With no name (`name` empty: a younger walk's end, task 9.2 of plans/329-pm-look-and-games.md) the board is plain wood, the posts' own
+   * color made lighter, and holds no text: with its name gone a yellow board would read as the one yellow key, standing in the scene.
+   */
   function gate(name, w, size = 25, up = 0) {
     const edge = ' stroke="' + INK + '" stroke-width="2"', post = (x) => '<rect x="' + x + '" y="' + (72 - up) + '" width="12" height="' + (154 + up) + '" fill="' + WOOD + '"' + edge + "/>";
-    return post(84) + post(48 + w) + '<rect x="72" y="' + (44 - up) + '" width="' + w + '" height="40" rx="8" fill="' + YELLOW + '"' + edge + "/>" +
-      '<text x="' + (72 + w / 2) + '" y="' + (72 - up) + '" fill="' + INK + '" font-size="' + size + '" font-weight="700" text-anchor="middle">' + name + "</text>";
+    return post(84) + post(48 + w) + '<rect x="72" y="' + (44 - up) + '" width="' + w + '" height="40" rx="8" fill="' + (name ? YELLOW : PLANK) + '"' + edge + "/>" +
+      (name ? '<text x="' + (72 + w / 2) + '" y="' + (72 - up) + '" fill="' + INK + '" font-size="' + size + '" font-weight="700" text-anchor="middle">' + name + "</text>" : "");
   }
 
   /**
@@ -92,7 +97,7 @@
    * a lawn with a sand path at the ground line, and a gate with its name that Leo stops under. The website's drawing
    * (dg-park-base) keeps a pale strip where the sidewalk was, which a street this tall shows up.
    */
-  function park() {
+  function park(plain = false) {
     let hedge = "M0 178V156";
     for (let x = 0; x < 1200; x += 40) hedge += "a20 18 0 0 1 40 0";
     const edge = ' stroke="' + INK + '" stroke-width="2"';
@@ -103,7 +108,7 @@
       '<rect y="174" width="1200" height="66" fill="' + GRASS + '"/><rect y="173" width="1200" height="2" fill="' + INK + '"/>' +
       '<rect y="212" width="1200" height="16" fill="#f3e3b8"/><path d="M0 212H1200M0 228H1200" stroke="#cdb57c" stroke-width="1.5"/>' +
       flowers + tree(268, 208, 1) + tree(1154, 208, 1.05) +
-      gate("Park", 166, 26) + "</symbol>";
+      gate(plain ? "" : "Park", 166, 26) + "</symbol>";
   }
 
   /**
@@ -111,8 +116,9 @@
    * reach 200 above the strip, and the yards (three kinds of house, a tree, a fence, a bush). Their ids are this look's
    * own, so they can never be taken for the website's.
    */
-  // `pm` is true only from yards("pm"); a scene's own call passes its street here, which is never true.
-  function defs(light, pm) {
+  // `pm` is true only from yards("pm"); a scene's own call passes its street here, which is never true. `plain`: the gate
+  // has no name (a younger walk's end, ART.arrived).
+  function defs(light, pm, plain = false) {
     const lit = light === "evening" || light === "dusk";   // the windows glow once the day is ending, as on the website
     const [back, front] = HILLS[light] || HILLS.morning;
     const g = ABOVE + 174, box = (id, w) => '<pattern id="' + id + '" x="0" y="' + -ABOVE + '" width="' + w + '" height="' + TALL + '" patternUnits="userSpaceOnUse">';
@@ -129,7 +135,9 @@
       // house where the blue one stands, with the side's badge on its gable, as round 1 and 2 drew it. Its wall is
       // --look-pm-wall; tests/look-home.test.js holds the two together.
       (pm === true ? yards("look-yards-pm", house(14, g, 104, 64, "#eaf6ee", SIDE.pm, lit) + badgeOnGable(14, g, 104, 64)) : "") +
-      park() + "</defs>";
+      // The Fractions house's pages (Issue #358): its own orange-brown house where the blue one stands.
+      (pm === "frac" ? yards("look-yards-frac", house(14, g, 104, 64, "#fdf1ea", SIDE.frac, lit)) : "") +
+      park(plain) + "</defs>";
   }
 
   /** The Plus and Minus badge, 64 by 34: a white pill with an ink edge, and a green + and − in it. Never a button. */
@@ -192,6 +200,20 @@
     /** A square of the website's picture `pic` of a spot, for its round button. */
     spot: (id, pic) => svg(SPOTS[id][1] + " 0 120 120", use("dg-paw-" + pic, 0, 0, SPOTS[id][0], 120)),
     far: FAR,
+    /**
+     * The neighborhood's small picture for the younger side's level row (task 8.1 of plans/329-pm-look-and-games.md), in place of
+     * the website's flat blue house (app.js PM_HOOD_PICTURE, which stays for the website): the look's sky, its two hills, the green
+     * house with the side's badge (a plus and a minus) on its gable, a red-roofed house, a tree, and the look's road with its ink
+     * kerb and white dashes. 380 by 120, as the website's, so the row keeps its shape. It draws no word, and its gradient has an id
+     * of its own, since the page holds this picture once.
+     */
+    hood: '<svg viewBox="0 0 380 120" aria-hidden="true" focusable="false"><defs><linearGradient id="look-hood-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9dcf7"/><stop offset="1" stop-color="#e9f6fd"/></linearGradient></defs>' +
+      '<rect width="380" height="120" fill="url(#look-hood-sky)"/><path d="M0 70Q60 40 130 62T260 58T380 66V120H0Z" fill="#b8dfae"/><path d="M0 80Q80 60 170 78T380 76V120H0Z" fill="#9fd196"/>' +
+      house(52, 84, 92, 52, "#eaf6ee", "#16733d") +
+      '<g transform="translate(86 38) scale(0.38)"><rect x="1.5" y="1.5" width="61" height="31" rx="15.5" fill="#fff" stroke="' + INK + '" stroke-width="3"/><path d="M18 9v16M10 17h16M38 17h16" stroke="#16733d" stroke-width="6" stroke-linecap="round"/></g>' +
+      '<g transform="translate(196 84) scale(0.62)"><rect x="-7" y="-50" width="14" height="50" fill="#8b5e3c"/><circle cy="-76" r="36" fill="#2f8a4c"/></g>' +
+      house(238, 84, 86, 48, "#fdf1c7", "#c8483c") +
+      '<rect y="86" width="380" height="34" fill="#8f98a5"/><path d="M0 86H380M0 119H380" stroke="' + INK + '" stroke-width="2.5"/><path d="M6 103H380" stroke="#fff" stroke-width="3.5" stroke-dasharray="22 16"/></svg>',
     /** The park at the top of the road, with everyone who waits there: `dogs` are art ids, up to eight, four to a row. */
     park(dogs) {
       const two = dogs.length > 4;
@@ -282,21 +304,21 @@
       beside: (g, lit) => hut(30, g, PURPLE, BLUE, lit) + tidePool(176, g - 6, 44) + rocks(236, g + 1, 0.7) + tidePool(364, g - 4, 56) + reeds(440, g, 1.1) + hut(486, g, RED, GREEN, lit) + rocks(588, g + 1, 0.9)
     }
   };
-  function beachDefs(light, street) {
+  function beachDefs(light, street, plain = false) {
     const [deep, sea, low, land, sand] = SEA[light], lit = isLit(light), shore = SHORES[street.id], W = 960, g = 174;
     const wave = (x, y) => '<path d="M' + x + " " + y + 'q9 -7 18 0q9 7 18 0q9 -7 18 0" fill="none" stroke="' + PAPER + '" stroke-width="2.4" stroke-linecap="round" opacity=".75"/>';
     const foam = (y, n, fill) => '<path d="M0 ' + y + ("q" + W / n / 2 + " -9 " + W / n + " 0").repeat(n) + "V" + (y + 120) + 'H0Z" fill="' + fill + '"/>';
     return "<defs>" +
       tile("look-sea", W, shore.across(land, lit) + '<rect y="90" width="' + W + '" height="150" fill="' + deep + '"/><rect y="101" width="' + W + '" height="140" fill="' + sea + '"/>' + foam(128, 16, low) +
         wave(60, 116) + wave(300, 124) + wave(520, 114) + wave(770, 122) + shore.boats + foam(146, 12, PAPER) + foam(151, 12, sand)) +
-      tile("look-shore", 720, (shore.behind ? shore.behind(lit) : "") + '<rect y="' + (g - 14) + '" width="720" height="90" fill="' + sand + '"/>' + shore.beside(g, lit)) + beachEnd() + "</defs>";
+      tile("look-shore", 720, (shore.behind ? shore.behind(lit) : "") + '<rect y="' + (g - 14) + '" width="720" height="90" fill="' + sand + '"/>' + shore.beside(g, lit)) + beachEnd(plain) + "</defs>";
   }
   /** Packed sand, darker than the beach on both sides of it, and no darker than that: the beach chair and the lifeguard's tower are brown. Not boards: the Big Rocks and the Tide Pool are drawn with water and sand of their own. */
   const beachPath = (w) => '<rect y="172" width="' + w + '" height="68" fill="#e3c48e"/><rect y="172" width="' + w + '" height="10" fill="#f9edcf"/><rect y="181" width="' + w + '" height="2.5" fill="#8f6b3a"/>' +
     '<path d="M0 212h' + w + '" stroke="#fff4d8" stroke-width="4" stroke-dasharray="26 22" stroke-linecap="round" opacity=".95"/>';
-  function beachEnd() {
+  function beachEnd(plain = false) {
     const stripe = (a, b) => "M" + (322 + a * 250) + " 192H" + (322 + b * 250) + "L" + (300 + b * 294) + " 232H" + (300 + a * 294) + "Z";
-    return end("look-blanket", "#f3dfb6", gate("Beach Blanket", 216) +
+    return end("look-blanket", "#f3dfb6", gate(plain ? "" : "Beach Blanket", 216) +
       "<g" + JOINED + '><path d="' + stripe(0, 1) + '" fill="' + PAPER + '"/><path d="' + stripe(0, 0.2) + stripe(0.4, 0.6) + stripe(0.8, 1) + '" fill="' + BLUE + '"/></g>' +
       umbrella(366, 200, 1.5, RED) + umbrella(690, 214, 1.5, GREEN) + use("dg-sandcastle", 770, 162, 78, 62) + use("dg-bucket", 860, 186, 36, 40) + reeds(980, 210, 1.3));
   }
@@ -381,21 +403,21 @@
       snowman(514, g - 8, 0.82, GREEN) + snowman(544, g - 6, 0.58) + fence(490, g + 4, 6, 0.55) + pine(594, g + 2, 0.9) + lantern(638, g, lit) + pine(690, g + 2, 1.05),
     "big-hill": (g, lit) => cabin(16, g, PURPLE, lit) + lantern(146, g, lit) + pine(214, g + 2, 1.05) + pine(268, g + 2, 0.8) + lantern(326, g, lit) + cabin(378, g, RED, lit) + pine(528, g + 2, 1.1) + lantern(590, g, lit) + pine(660, g + 2, 0.9)
   };
-  function snowDefs(light, street) {
+  function snowDefs(light, street, plain = false) {
     const colors = SNOW[light], [, , hill, near] = colors, lit = isLit(light), W = 960, g = 174;
     const peaks = street.id === "big-hill" ? bigHill(colors) : mountain(170, 62, 130, 120, colors) + mountain(300, 84, 110, 100, colors) + mountain(720, 48, 160, 130, colors) + mountain(880, 92, 90, 90, colors);
     const wood = street.id === "pine-run" ? [30, 74, 110, 204, 250, 290, 420, 466, 520, 610, 660, 700, 810, 860, 910] : [60, 96, 330, 620, 660, 850];
     return "<defs>" +
       tile("look-mountains", W, peaks + '<path d="M0 140Q120 92 240 126T480 122T720 130T960 140V240H0Z" fill="' + hill + '"/>' + wood.map((x, i) => pine(x, 142 - (i % 3) * 5, 0.3 + (i % 2) * 0.08, farPine(lit))).join("") +
         '<path d="M0 160Q160 122 330 152T660 150T960 160V240H0Z" fill="' + near + '"/>') +
-      tile("look-cabins", 720, '<path d="M0 ' + g + "Q60 158 130 170T300 168T470 170T620 166T720 " + g + 'Z" fill="' + near + '"/>' + YARDS[street.id](g, lit) + '<rect y="' + (g - 1) + '" width="720" height="67" fill="' + near + '"/>') + snowEnd() + "</defs>";
+      tile("look-cabins", 720, '<path d="M0 ' + g + "Q60 158 130 170T300 168T470 170T620 166T720 " + g + 'Z" fill="' + near + '"/>' + YARDS[street.id](g, lit) + '<rect y="' + (g - 1) + '" width="720" height="67" fill="' + near + '"/>') + snowEnd(plain) + "</defs>";
   }
   /** Snow pressed flat, with a sled's two tracks: bluer than the snow beside it, so that white things on it (a snowball, a snowman) are seen. */
   const snowPath = (w) => '<rect y="172" width="' + w + '" height="68" fill="#b4cae1"/><rect y="172" width="' + w + '" height="11" fill="' + PAPER + '"/><rect y="182" width="' + w + '" height="2" fill="#6d88a6"/>' +
     '<path d="M0 206h' + w + "M0 220h" + w + '" stroke="#8eabc9" stroke-width="3"/><path d="M0 208.5h' + w + "M0 222.5h" + w + '" stroke="#dbe8f5" stroke-width="2"/>';
-  function snowEnd() {
+  function snowEnd(plain = false) {
     const smoke = [[436, 36, 8], [450, 18, 11], [470, -4, 15]].map(([x, y, r]) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#eef3f8"/>').join("");
-    return end("look-cabin", "#f4f9fd", gate("Warm Cabin", 190) + '<path d="M78 42h178" stroke="' + PAPER + '" stroke-width="7" stroke-linecap="round"/>' + smoke +
+    return end("look-cabin", "#f4f9fd", gate(plain ? "" : "Warm Cabin", 190) + '<path d="M78 42h178" stroke="' + PAPER + '" stroke-width="7" stroke-linecap="round"/>' + smoke +
       cabin(304, 212, RED, true, 180, 100) + pine(560, 206, 1.25) + pine(630, 212, 0.95) + snowman(700, 222, 1.1) + pine(780, 206, 1.2));
   }
 
@@ -429,7 +451,7 @@
   /** What the far land's own color is below its drawing, where the clouds in front leave a gap. */
   const FLOOR = { neighborhood: (light) => HILLS[light][1], "shell-beach": (light) => SEA[light][1], "snowy-hill": (light) => SNOW[light][2] };
   const gulls = (x, y) => '<path d="M' + x + " " + y + 'q6-6 12 0q6-6 12 0" fill="none" stroke="#586473" stroke-width="2.4" stroke-linecap="round"/>';
-  function skyDefs(light, street) {
+  function skyDefs(light, street, plain = false) {
     const [haze, top, foot] = AIR[light], lit = isLit(light), [back, front] = HILLS[light], all = street.below === "all";
     // One place is drawn twice across its tile, so that what is in the sky over it comes round half as often.
     const lands = all ? Object.keys(BELOW) : [street.below, street.below], W = LAND * lands.length;
@@ -441,14 +463,14 @@
     const high = cloud(60, 14, 0.8, top, foot) + cloud(330, 22, 0.7, top, foot) + gulls(214, 8) + gulls(246, -4) + cloud(560, 20, 0.7, top, foot) + gulls(730, -30) + cloud(800, 12, 1, top, foot) + (all ? cloud(1120, 16, 0.8, top, foot) + gulls(1290, 6) : "");
     const bank = (y, r, fill) => '<path d="M0 ' + y + ("a" + r + " " + r * 0.8 + " 0 01" + 2 * r + " 0").repeat(360 / r) + 'V240H0Z" fill="' + fill + '"/>';
     return "<defs>" + tile("look-below", W, '<rect y="106" width="' + W + '" height="134" fill="' + (all ? haze : FLOOR[street.below](light)) + '"/>' + land + high) +
-      tile("look-clouds", 720, cloud(96, 112, 0.62, top, foot) + cloud(470, 128, 0.8, top, foot) + bank(172, 36, foot) + bank(180, 24, top)) + skyEnd() + "</defs>";
+      tile("look-clouds", 720, cloud(96, 112, 0.62, top, foot) + cloud(470, 128, 0.8, top, foot) + bank(172, 36, foot) + bank(180, 24, top)) + skyEnd(plain) + "</defs>";
   }
   /** The bank of cloud Leo floats along: bluer than a cloud, so that the clouds he hops are seen on it, with a line of wind down its middle. */
   const skyPath = (w) => [[184, PAPER], [190, "#b5d2ec"]].map(([y, fill]) => '<path d="M0 ' + y + "a20 13 0 0140 0".repeat(Math.ceil(w / 40)) + 'V240H0Z" fill="' + fill + '"/>').join("") +
     '<path d="M0 214h' + w + '" stroke="' + PAPER + '" stroke-width="4" stroke-dasharray="3 16" stroke-linecap="round"/>';
-  function skyEnd() {
+  function skyEnd(plain = false) {
     // The gate is a little higher than the others', so that Leo lands with his whole balloon under it. The wind sock is the field's.
-    return end("look-field", GRASS, '<path d="M-40 228H1200V214H0Q-20 226 -40 228Z" fill="#f3e3b8"/><path d="M-70 240a22 20 0 0116-34a24 22 0 0142 4a18 18 0 0122 30z" fill="' + PAPER + '"/>' + gate("Landing Field", 212, 25, 13) +
+    return end("look-field", GRASS, '<path d="M-40 228H1200V214H0Q-20 226 -40 228Z" fill="#f3e3b8"/><path d="M-70 240a22 20 0 0116-34a24 22 0 0142 4a18 18 0 0122 30z" fill="' + PAPER + '"/>' + gate(plain ? "" : "Landing Field", 212, 25, 13) +
       "<g" + JOINED + '><path d="M352 206V96" stroke-width="4.5"/><path d="M354 98L414 105L411 121L354 119Z" fill="' + ORANGE + '"/><path d="M370 100.4v18.4M390 102.8v17" stroke="' + PAPER + '" stroke-width="6"/></g>' + tree(470, 196, 0.8) + fence(520, 188, 6, 0.9) + tree(680, 200, 0.95));
   }
 
@@ -462,11 +484,12 @@
   /**
    * The end of a walk on a page: the layers walkStage draws, held still, with what `end` draws there. It fills its box from
    * the ground up and from the left, so a low box loses sky, and a narrow one the dogs who are furthest from Leo. look.css
-   * keeps it tall enough for the sign on the gate.
+   * keeps it tall enough for the sign on the gate. `plain`: the gate's board holds no name (a younger walk's end, task 9.2 of
+   * plans/329-pm-look-and-games.md), for every place, as each scene's defs draws it.
    */
-  const arrived = (scene, street, end) => {
+  const arrived = (scene, street, end, plain = false) => {
     const w = ARRIVED.x + 1200;
-    return '<svg viewBox="' + (ARRIVED.x + ARRIVED.cut) + " " + (240 - ARRIVED.h) + " " + ARRIVED.w + " " + ARRIVED.h + '" preserveAspectRatio="xMinYMax slice" focusable="false">' + scene.defs(street.light, street) + scene.far(w) +
+    return '<svg viewBox="' + (ARRIVED.x + ARRIVED.cut) + " " + (240 - ARRIVED.h) + " " + ARRIVED.w + " " + ARRIVED.h + '" preserveAspectRatio="xMinYMax slice" focusable="false">' + scene.defs(street.light, street, plain) + scene.far(w) +
       '<rect y="1" width="' + w + '" height="239" fill="url(#' + scene.mid + ')"/>' + scene.path(ARRIVED.x) + end(ARRIVED.x) + "</svg>";
   };
 
@@ -2632,7 +2655,17 @@
      * tapped on Home in the middle, the blue one for times tables and the purple one for division. Plus and Minus has a
      * pattern of its own, with the green house where the blue one is (plans/329-pm-look-and-games.md, task 3.2).
      */
-    yards: (house) => svg((house === "div" ? 436 : 66) - 1300 + " 60 2600 116", defs("noon", house === "pm") + '<rect x="-2000" y="-200" width="5000" height="440" fill="url(#look-yards' + (house === "pm" ? "-pm" : "") + ')"/>'),
+    yards: (house) => svg((house === "div" ? 436 : 66) - 1300 + " 60 2600 116", defs("noon", house === "pm" || (house === "frac" && "frac")) + '<rect x="-2000" y="-200" width="5000" height="440" fill="url(#look-yards' + (house === "pm" ? "-pm" : house === "frac" ? "-frac" : "") + ')"/>'),
+    /** The four Fractions games' stickers on the house's page (Issue #358), as the owner picked them in round 1 of the drawings. */
+    fracGames: Object.freeze({
+      share: '<svg viewBox="0 0 60 40"><rect x="4" y="12" width="52" height="18" rx="6" fill="#fff" stroke="#17202b" stroke-width="2.5"/><rect x="4" y="12" width="13" height="18" rx="5" fill="#d9772b"/><path d="M17 12v18M30 12v18M43 12v18" stroke="#17202b" stroke-width="2.5"/><rect x="4" y="12" width="52" height="18" rx="6" fill="none" stroke="#17202b" stroke-width="2.5"/></svg>',
+      street: '<svg viewBox="0 0 60 40"><rect x="4" y="20" width="52" height="9" rx="3" fill="#8f98a3" stroke="#17202b" stroke-width="2"/><path d="M4 16v17M17 18v13M30 18v13M43 18v13M56 16v17" stroke="#17202b" stroke-width="2.5"/><circle cx="43" cy="11" r="5" fill="#d9772b" stroke="#17202b" stroke-width="2"/></svg>',
+      lineup: '<svg viewBox="0 0 60 40"><g font-family="Andika, sans-serif" font-weight="700" font-size="11" text-anchor="middle" fill="#17202b"><rect x="3" y="6" width="16" height="28" rx="4" fill="#fff" stroke="#17202b" stroke-width="2"/><text x="11" y="18">1</text><path d="M6 21h10" stroke="#17202b" stroke-width="1.6"/><text x="11" y="31">8</text><rect x="22" y="6" width="16" height="28" rx="4" fill="#fff" stroke="#17202b" stroke-width="2"/><text x="30" y="18">1</text><path d="M25 21h10" stroke="#17202b" stroke-width="1.6"/><text x="30" y="31">4</text><rect x="41" y="6" width="16" height="28" rx="4" fill="#fff" stroke="#17202b" stroke-width="2"/><text x="49" y="18">1</text><path d="M44 21h10" stroke="#17202b" stroke-width="1.6"/><text x="49" y="31">2</text></g></svg>',
+      same: '<svg viewBox="0 0 60 40"><rect x="4" y="8" width="52" height="7" rx="3" fill="#8f98a3" stroke="#17202b" stroke-width="2"/><rect x="4" y="26" width="52" height="7" rx="3" fill="#8f98a3" stroke="#17202b" stroke-width="2"/><path d="M30 4v34" stroke="#d9772b" stroke-width="3" stroke-dasharray="4 3"/><path d="M4 5v13M30 5v13M56 5v13M4 23v13M17 24v11M30 23v13M43 24v11M56 23v13" stroke="#17202b" stroke-width="2"/></svg>',
+      // Grade 4 (Step 7c, as drawn): a street with the half's flag, and a treat being built with a cut mark.
+      half: '<svg viewBox="0 0 60 40"><rect x="4" y="22" width="52" height="9" rx="3" fill="#8f98a3" stroke="#17202b" stroke-width="2"/><path d="M4 18v17M56 18v17" stroke="#17202b" stroke-width="2.5"/><path d="M30 33V6" stroke="#17202b" stroke-width="2.5" stroke-linecap="round"/><path d="M31 7h14l-4 5 4 5H31z" fill="#e9b949" stroke="#17202b" stroke-width="2" stroke-linejoin="round"/></svg>',
+      together: '<svg viewBox="0 0 60 40"><rect x="4" y="12" width="52" height="18" rx="6" fill="#fff" stroke="#17202b" stroke-width="2.5"/><rect x="4" y="12" width="39" height="18" rx="5" fill="#d9772b"/><path d="M17 12v18M30 12v18M43 12v18" stroke="#17202b" stroke-width="2.5"/><rect x="4" y="12" width="52" height="18" rx="6" fill="none" stroke="#17202b" stroke-width="2.5"/><path d="M45 4l4 4M49 4l-4 4" stroke="#17202b" stroke-width="2" stroke-linecap="round"/></svg>',
+    }),
     /** The Plus and Minus badge on its own, for the sign of a younger page (task 3.4): look.css's .look-pm-badge sizes it. */
     pmBadge: svg("0 0 64 34", PM_BADGE),
     /** Each place's parts of its SCENES row (app.js), by the place's scene, and its ground. A place not here keeps today's screen. */

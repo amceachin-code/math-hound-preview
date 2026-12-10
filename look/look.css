@@ -298,6 +298,27 @@
    taller than it is wide where its words leave room for that (the owner, 2026-12-02: taller looked stretched), and never
    less than its words need: that is why it is a least height. All are as tall as the tallest. What height is left is sky. */
 .app-look .look-houses { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(6.1rem, min(340px, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); justify-content: safe center; gap: var(--look-gap); margin: auto 0 0; padding: 22px calc(var(--safe-r) + var(--look-side)) 0 calc(var(--safe-l) + var(--look-side)); list-style: none; overflow: clip; }
+/* Four houses (the Fractions house, Issue #358): a quarter of the row each, with the names sized alike to fit (look.js, fitNames); where that
+   is too small the houses widen instead and the row slides. */
+.app-look .look-houses.look-four { grid-auto-columns: minmax(0, min(340px, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); }
+/* Four houses are narrower, so a plate's words can come to its edge: a little more room inside the edge keeps them clear of it. */
+.app-look .look-houses.look-even .look-plate { padding-left: 3px; padding-right: 3px; }
+/* Four narrower houses, whose plates wrap more: a smaller picture keeps the row as low as three houses' were (a short window). */
+.app-look .look-houses.look-even .leo-home-factpic .pm-pic { height: clamp(26px, 26 * var(--u), 110px); }
+.app-look .look-houses.look-fitted .look-name { font-size: var(--look-name-fit); }
+/* With an even number of houses the row's middle falls between two, which is not a snap point: the row would be snapped half a house off
+   its middle as soon as it was laid out. So four houses slide freely. */
+.app-look .look-houses.look-slides.look-even { scroll-snap-type: none; }
+.app-look .look-houses.look-wider { grid-auto-columns: minmax(var(--look-house-min), min(340px, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); }
+/* The same in the windows where the look gives its houses another most (a short iPad, an iPhone on its side): the least goes, the most stays. */
+@media (orientation: landscape) and (min-height: 600px) and (max-height: 799px) {
+  .app-look .look-houses.look-four { grid-auto-columns: minmax(0, min(58vh - 126px, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); }
+  .app-look .look-houses.look-wider { grid-auto-columns: minmax(var(--look-house-min), min(58vh - 126px, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); }
+}
+@media (orientation: landscape) and (max-height: 599px) {
+  .app-look .look-houses.look-four { grid-auto-columns: minmax(0, min(54vh, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); }
+  .app-look .look-houses.look-wider { grid-auto-columns: minmax(var(--look-house-min), min(54vh, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); }
+}
 .app-look .look-houses.look-slides { overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; scrollbar-width: none; }
 .app-look .look-slides .look-last { display: none; }   /* past the last house it would be more row to slide to */
 .app-look .look-houses > li { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; container-type: inline-size; scroll-snap-align: center; }
@@ -311,6 +332,12 @@
 .app-look .look-house[data-house="pm"] { --look-roof: var(--look-pm); --look-wall: var(--look-pm-wall); }
 .app-look .look-house[data-house="mul"] { --look-roof: #2c5ba6; --look-wall: #edf3fc; }
 .app-look .look-house[data-house="div"] { --look-roof: #6a4fa3; --look-wall: #f3effb; }
+.app-look .look-house[data-house="frac"] { --look-roof: #b4471d; --look-wall: #fdf1ea; }   /* white on the roof is 7.9 to 1 */
+.app-look .look-fact .fr-frac { font-size: 0.78em; }
+/* The Fractions house's picture: a treat in fourths with three colored. */
+.app-look .look-house .fr-housepic { align-self: stretch; display: flex; justify-content: center; align-items: flex-start; }
+.app-look .look-house .fr-housebar { flex: none; width: 82%; min-height: 0; height: clamp(26px, 24 * var(--u), 64px); border-width: 3px; border-radius: 10px; }
+.app-look .look-house .fr-housebar .fr-bit { min-height: 0; border-left-width: 3px; }
 .app-look .look-house .look-roof-fill { fill: var(--look-roof); }
 .app-look .look-house svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .app-look .look-roof { position: relative; z-index: 1; flex: none; display: flex; align-items: flex-end; justify-content: center; height: max(42 * var(--u), 2.9rem); margin: 0 -4cqw -3px; }
@@ -398,6 +425,10 @@
   .app-look.look-home { --look-gap: 14px; }
   .app-look .look-houses { grid-auto-columns: minmax(6.1rem, min(54vh, (100% - (var(--look-n) - 1) * var(--look-gap)) / var(--look-n))); padding-top: max(12px, 1.4rem); }   /* the roofs start clear of the words under the round buttons */
   .app-look .look-house { --u: min(1cqw, 0.3vh); }
+  .app-look .look-houses.look-even { padding-top: calc(max(12px, 1.4rem) + 4px); }
+  .app-look .look-houses.look-even .leo-home-factpic .pm-pic { height: clamp(22px, 22 * var(--u), 110px); }
+  .app-look .look-houses.look-even .look-wall { gap: 5px; }
+  .app-look .look-houses.look-even .look-house { min-height: min(136cqw, 52vh - 4px); }   /* the 4 px over the roofs comes out of the houses */   /* four lower roofs reach further under the round buttons */
   .app-look .look-air { padding-top: calc(var(--safe-t) + 8px); }
   .app-look .look-air .look-sign { padding: 4px 18px; }
   .app-look .look-air .look-sign h1 { font-size: min(1.6rem, 0.5rem + 18px); }   /* one line at the largest text: the houses need the height */
@@ -417,7 +448,8 @@
 .app-look.look-choices main#screen { max-width: none; padding: 0; gap: 0; }
 .app-look .look-tables { --side: #2c5ba6; --lawn: 0px; position: relative; flex: 1 0 auto; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; overflow: clip; background: linear-gradient(var(--look-sky-top), var(--look-sky-low) 60%); }
 .app-look .look-tables[data-house="div"] { --side: #6a4fa3; }
-.app-look .look-tables[data-house="pm"] { --side: var(--look-pm); }   /* the younger home and its Games page (task 4.1): the green house's roof */
+.app-look .look-tables[data-house="pm"] { --side: var(--look-pm); }
+.app-look .look-tables[data-house="frac"] { --side: #b4471d; }   /* the Fractions house's page (Issue #358) */   /* the younger home and its Games page (task 4.1): the green house's roof */
 
 /* The street. Behind the sign's posts are the hills, and in front of them the houses; the sign is in front of both. */
 .app-look .look-scene { position: relative; isolation: isolate; flex: 1 0 auto; display: flex; flex-direction: column; overflow: clip; }
@@ -2329,7 +2361,7 @@
 .app-look.look-younger .look-pm-board .pm-dots[hidden] { display: flex !important; visibility: hidden; }
 .app-look.look-younger .look-pm-board .pm-dots .pm-count { flex: none; width: calc(var(--look-pm-cell) * 5.2); height: auto; max-width: none; }
 .app-look.look-younger .look-pm-board .question { order: 0; height: calc(var(--look-question) * 1.15); line-height: 1; }
-.app-look.look-younger .card.pm-quiz:has(> .pm-choices.waiting) .look-pm-board .question .entry { color: var(--good); border-color: var(--good); }   /* the right answer, after a miss */
+.app-look.look-younger .card.pm-quiz:has(> .pm-choices.waiting) .look-pm-board .question .entry, .app-look.look-pm-walk .card.pm-quiz:has(> .pm-choices.waiting) .look-board .question .entry { color: var(--good); border-color: var(--good); }   /* the right answer, after a miss */
 .app-look.look-younger .look-pm-board .pm-under { flex: none; height: calc(var(--look-question) * 0.6); min-height: 0; margin: 0; padding: 0; font-size: calc(var(--look-question) * 0.48); font-weight: 800; line-height: 1.15; color: var(--look-ink); }
 .app-look.look-younger.look-inside .card.pm-quiz > .pm-choices, .app-look.look-younger.look-inside.look-wide .card.quiz.pm-quiz > .choices.pm-choices { position: absolute; z-index: 2; left: var(--look-keys-x); top: var(--look-keys-y); width: var(--look-keys-w); height: auto; margin: 0; }
 /* After a miss, as task 5.0 drew it (the owner's pick, 2026-12-08): the lit key keeps its edge underneath and every other
@@ -2339,7 +2371,7 @@
 /* The focus ring keeps its white halo on a flat key, and the tick sits over the ring at the lit key's corner. */
 .app-look.look-younger .pm-choices.waiting .choice[aria-disabled="true"]:not(.lit):focus-visible { box-shadow: 0 0 0 4px #ffffff; }
 .app-look.look-younger .pm-choices .choice .pm-tick { z-index: 1; }
-.app-look.look-younger.look-inside .card.pm-quiz > .pm-choices .choice.right { color: var(--good); }
+.app-look.look-younger.look-inside .card.pm-quiz > .pm-choices .choice.right, .app-look.look-pm-walk .card.pm-quiz > .pm-choices .choice.right { color: var(--good); }
 /* The number on a key as task 5.0 drew it, half the key's height at least; at most 0.58 of it, since the letters' own box
    is 1.6 times their size and must stay inside the key. */
 .app-look.look-younger.look-inside .card.pm-quiz > .pm-choices .choice { font-size: min(calc(var(--look-key) * 0.58), max(calc(var(--look-key) * 0.5), var(--look-key-font, 27px))); font-weight: 800; line-height: 1; padding: 0; }
@@ -2355,7 +2387,7 @@
 .app-look.look-younger .pm-choices .choice .look-hand-still, .app-look.look-younger .look-hand-still .look-hand-tapping { animation: none; }
 @keyframes look-hand-tap { 50% { transform: translateY(-3px) scale(0.86); } }
 @keyframes look-hand-lines { 40%, 80% { opacity: 1; } }
-.app-look.look-younger.look-inside .card.pm-quiz > .pm-choices.showing .choice[aria-disabled="true"] { color: var(--look-ink); }
+.app-look.look-younger.look-inside .card.pm-quiz > .pm-choices.showing .choice[aria-disabled="true"], .app-look.look-pm-walk .card.pm-quiz > .pm-choices.showing .choice[aria-disabled="true"] { color: var(--look-ink); }   /* and on a walk (task 9.3), over look-walk's gray */
 /* The end of a round (task 5.3; look.js, youngerAfter). The heading is only heard, the card stands by itself under the
    round arrow, and the page's own gap (app.css, .pm-end) is taken out, so "grew" sits over the card as on the older side. */
 .app-look .look-tables[data-page="after"].pm-end { gap: 0; padding-top: calc(var(--safe-t) + 12px + var(--look-round) + 10px); }
@@ -2370,6 +2402,27 @@
 .app-look .look-result .look-pair.pm-ways { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; justify-content: stretch; align-self: stretch; gap: 12px; }
 .app-look .look-tables .look-result .look-pair.pm-ways .look-key { display: flex; align-items: center; justify-content: center; gap: 14px; width: auto; min-width: 0; min-height: max(5rem, var(--look-pm-way, 0px)); margin: 0; }
 .app-look .pm-ways .pm-level-num { font-size: 2rem; }
+/* The end of a younger walk (task 9.2; look.js, youngerWalkEnd). The paw prints in one row, painted as on Leo's map and the
+   end sign: paper with the ink edge, a walked street's filled with ink, the one just walked ringed in the look's green (yellow
+   is the one key's) and still. Each is smaller where the card is narrow, so six never wrap (the accessibility review). */
+.app-look .look-result .pm-end-paws { --look-paw: clamp(24px, calc((min(100vw, 560px) - 90px) / (var(--look-paws, 6) * 1.35)), var(--look-paw-most, 40px)); display: flex; flex-wrap: nowrap; justify-content: center; gap: calc(var(--look-paw) * 0.3); margin: 4px 0 14px; }
+.app-look .look-result .pm-end-paws .pm-paw { width: var(--look-paw); height: var(--look-paw); fill: var(--look-paper); stroke: var(--look-ink); stroke-width: 1.6; filter: none; }
+.app-look .look-result .pm-end-paws .pm-paw.on { fill: var(--look-ink); }
+.app-look .look-result .pm-end-paws .pm-paw.new { animation: none; outline: max(3px, calc(var(--look-paw) * 0.07)) solid var(--good); outline-offset: calc(var(--look-paw) * 0.12); }
+/* The ways on: no wider than about 420, so an iPad's are not wide and short, and their pictures sized with their height. */
+.app-look .look-result .look-pair.pm-walk-ways { justify-self: center; width: 100%; max-width: 420px; margin: 0 auto; }
+.app-look .pm-walk-ways .pm-again-walk .pm-dog { width: max(var(--look-way-leo, 56px), 3.5rem); }
+.app-look .pm-walk-ways .pm-again-walk .pm-arrow { width: 1.4rem; fill: var(--look-ink); }
+.app-look .pm-walk-ways .pm-map-key .pm-map-pic { width: max(var(--look-way-map, 40px), 2.5rem); height: auto; }
+/* The walk's end at the foot takes the room the window has left, and shrinks to a strip of it where there is none, so the page
+   never scrolls further than today's, which has its picture in the card (the drawings' rule). */
+.app-look [data-page="after"].pm-walk-end > .look-arrived { flex: 1 1 calc(24px + var(--grass)); min-height: calc(24px + var(--grass)); }
+/* Where the strip is too short to show Leo whole (a phone held sideways), the end is left out and the grass alone stays: a strip of
+   it showed only the dogs' feet. The strip is a size container, so this is its own height, not the window's. */
+.app-look [data-page="after"].pm-walk-end > .look-arrived { container: pm-walk-end / size; }
+@container pm-walk-end (max-height: 140px) { .app-look .look-arrived > svg { display: none; } }
+/* As drawn (task 9.0): on a phone the prints at most 40, Leo 56 and the map 40 wide; where the window is wider, 56, 72 and 48. */
+@media (min-width: 600px) { .app-look [data-page="after"].pm-walk-end { --look-paw-most: 56px; --look-way-leo: 72px; --look-way-map: 48px; } }
 /* Leo grew, pictures only: as he was, the arrow, as he is, and the place, each held to a share of a short window. */
 .app-look .look-grew.pm-grew { display: flex; padding: 12px; }
 .app-look .look-grew.pm-grew .look-grew-words { align-items: center; gap: 10px; width: 100%; min-height: 0; }
@@ -2377,6 +2430,40 @@
 .app-look .look-grew .pm-grew-change .dog-grew-dog.was { width: min(84px, 13vh); }
 .app-look .look-grew .pm-grew-change .dog-grew-dog.now { width: min(150px, 23vh); }
 .app-look .look-grew .pm-grew-place { width: min(14rem, 36vh, 100%); }
+/* A walk on the Plus and Minus side (task 9.1; look.js, stand with the younger option), as task 9.0 drew it and the owner picked
+   (2026-12-09). The top row, the sign, the street and the keys are the walk's own rules above; here is only what the younger walk
+   adds or takes away. The top row: the head's link to the younger home is the round arrow (a.btn.look-back, so the walk's map
+   picture for its links is off it), and the map link is the walk's round map button, its website drawing put away. */
+/* app.css holds the younger walk's page to 760 wide in a wide window (body.dog-run:has(.pm-walk)); the look's street fills the window. */
+.app-look.look-walk.look-pm-walk main#screen { max-width: none; }
+.app-look.look-pm-walk .quiz-head .pm-map-link { min-width: 0; }
+.app-look.look-pm-walk .quiz-head .pm-map-link .pm-pic { display: none; }
+/* The stop's mark (question 14 C): a notch on the bar where each stop ends, under Leo's face, at --look-at along the bar. */
+.app-look.look-pm-walk .quiz-head .progress .look-notches { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+.app-look.look-pm-walk .quiz-head .progress .look-notch { position: absolute; top: -9px; bottom: -9px; left: calc(var(--look-at) - 4px); width: 8px; line-height: 0; }
+.app-look.look-pm-walk .look-notch svg { display: block; width: 100%; height: 100%; }
+/* The sign: the question alone, and under it the adding line's room, kept at every question (look.js, signHeight), a little under
+   half the question's size, its answer in the right key's green. */
+.app-look.look-pm-walk .look-board .look-words > .pm-under { font-size: calc(var(--look-question) * 0.48); font-weight: 800; line-height: 1.15; color: var(--look-ink); }
+.app-look.look-pm-walk .look-board .pm-under .pm-add-answer { color: var(--good); }
+/* The question's waiting answer, as drawn: a blue "?" over a blue line, the look's own answer box on the sign. */
+.app-look.look-pm-walk .look-board .question .entry.empty { border-color: var(--blue); }
+.app-look.look-pm-walk .look-board .question .entry.empty::after { color: var(--blue); }
+/* The keys where the look's keypad stands, from the foot of its key area up (look.js, pmWalkKeys, which sets the grid's own
+   --look-keys-x, -y and -w), each as tall as its row and its number as large as the look's keypad draws one. */
+.app-look.look-pm-walk .card.quiz > .pm-choices { height: auto; grid-auto-rows: auto; }
+.app-look.look-pm-walk .card.pm-quiz > .pm-choices .choice { font-size: min(calc(var(--look-key) * 0.62), calc(var(--look-key-font, 27px) * 1.15)); font-weight: 800; line-height: 1; padding: 0; }
+/* After a miss, the tapped key keeps the walk's dashed edge, in ink and 4 points (the accessibility review of task 9.0 measured the
+   done-with grey dash at 2 to 1 on the grass); its paper and number are the done-with paint's, like the rest. */
+.app-look.look-pm-walk .card.pm-quiz > .pm-choices.waiting .choice.wrong { border-width: 4px; border-color: var(--look-ink); }
+/* The end sign: the place's paw prints in the middle of the sign, which keeps its size, as on Leo's map: paper with the ink edge, a
+   walked street's filled, the one just walked ringed in the green of right and still. The question and the keys are gone. */
+.app-look.look-pm-walk .look-board.look-pm-signed > :not(.pm-sign) { visibility: hidden; }
+.app-look.look-pm-walk.look-pm-signed .card.quiz > .pm-choices { visibility: hidden; }
+.app-look.look-pm-walk .look-board .pm-paws.pm-sign { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: auto; flex-wrap: nowrap; align-items: center; gap: calc(var(--look-paw) * 0.3); }
+.app-look.look-pm-walk .look-board .pm-sign .pm-paw { width: var(--look-paw); height: var(--look-paw); filter: none; fill: var(--look-paper); stroke: var(--look-ink); stroke-width: 1.6; }
+.app-look.look-pm-walk .look-board .pm-sign .pm-paw.on { fill: var(--look-ink); }
+.app-look.look-pm-walk .look-board .pm-sign .pm-paw.new { animation: none; outline: max(3px, calc(var(--look-paw) * 0.07)) solid var(--good); outline-offset: calc(var(--look-paw) * 0.12); }
 /* The badge: the green + and - on the sign, a drawing (look-art.js's pmBadge), never a button, so it has no edge underneath. */
 .app-look:is(.look-younger, .look-titled) .look-pm-badge { display: inline-block; width: 2.4em; margin-right: 0.3em; aspect-ratio: 64 / 34; vertical-align: middle; line-height: 0; }
 .app-look:is(.look-younger, .look-titled) .look-pm-badge svg { display: block; width: 100%; height: 100%; }
@@ -2471,6 +2558,13 @@
   .app-look.look-shuffle .tag-btn:focus-visible::after { border-color: Highlight; }
 }
 
+
+/* ---------- The drawn hand on a tag (task 7.7 of plans/329-pm-look-and-games.md; look.js, tags: hand) ----------
+   As Play's is in a key: the same glove (the rules for its drawing are the younger page's, above), still
+   but for its one tap, and no pointer, so a tap on it is the tag's. Above the tick. Under Less motion or Reduce Motion the app's own
+   rule takes every animation off, so it is drawn still. Kept apart from the rules above, which the Tag Shuffle test holds to no animation. */
+.app-look.look-shuffle.look-younger .tag-btn .look-hand { position: absolute; z-index: 4; pointer-events: none; line-height: 0; animation: look-hand-tap 0.5s ease-in-out 1; }
+.app-look.look-shuffle.look-younger .tag-btn .look-hand-still, .app-look.look-shuffle.look-younger .look-hand-still .look-hand-tapping { animation: none; }
 
 /* ---------- Tag Shuffle for little kids (task 7.5 of plans/329-pm-look-and-games.md; look.js, tags, the younger option) ----------
    As the owner picked it from task 7.0's drawings on 2026-12-09 (plans/329-pm-look-and-games/source/draw-tags.js): the picture
@@ -2653,3 +2747,86 @@
 .app-look.look-pm-cards .look-hand .look-hand-glove { fill: #d6e8ff; stroke-width: 4; }
 .app-look.look-pm-cards .look-hand .look-hand-folds { stroke-width: 2.4; }
 .app-look.look-pm-cards .look-hand .look-hand-tapping { stroke-width: 3; opacity: 0; animation: look-hand-lines 0.5s linear 1; }
+
+/* ---------- Leo's map and a place's map on the younger side (task 8.1 of plans/329-pm-look-and-games.md) ----------
+   look.js's map() with the younger option, as the drawings of task 8.0 show it and the owner picked (question 10 B, the older side's
+   road). The page carries look-younger and look-pm-map. This section lays out what the younger side adds or takes out and never
+   restyles a part's border, paper fill, radius or ink edge: the plates, the go key, the hint and the place keys are the look's own
+   white keys, its yellow key and its Closed part. Sizes are in rem so they grow with the child's text size, as the drawings'
+   did; the level row's are held at 1.6 times the usual so it stays in its sign. */
+.app-look.look-pm-map .look-hood { --look-pm-pic: 76px; --look-pm-lw: max(20px, calc(var(--look-pm-pic) * 0.3)); }
+@media (min-width: 600px) and (min-height: 600px) { .app-look.look-pm-map .look-hood { --look-pm-pic: 120px; } }
+@media (max-height: 499px) { .app-look.look-pm-map .look-hood { --look-pm-pic: 64px; } }
+/* The sign's tag and line take no room and are not seen (look.js keeps them for its layout); the page's lawn comes first in the
+   page's order, which is the order it is read and tabbed in, and is drawn last, at the foot, by its order. */
+.app-look.look-pm-map .look-hood .look-line { display: none; }
+.app-look.look-pm-map .look-hood .look-side { visibility: hidden; }
+.app-look.look-pm-map .look-hood > .look-lawn { order: 1; }
+.app-look.look-pm-map .look-corner.look-empty { visibility: hidden; }
+.app-look.look-pm-map .look-head .look-round svg { width: 60%; height: 60%; }
+/* A place's road runs up the left side on a phone held sideways or at 200%: it is drawn from the page's top, through the sign.
+   look.js cuts it at the sign's foot (--look-clip). */
+.app-look.look-pm-map .look-way { clip-path: inset(var(--look-clip, 0px) -2000px -4000px -2000px); }
+/* A place's end board has no words here, so it is not drawn and takes no room: the road runs up into the picture of the end. */
+.app-look.look-pm-map .look-endplate { display: none; }
+/* The plates: a numeral, in the key's own face. A walked house has the tick the look draws for done, on its white tag. */
+.app-look.look-pm-map .look-hood .look-nameplate .look-name { font-family: var(--font-num, "Nunito", system-ui, sans-serif); font-weight: 800; font-size: max(26px, 1.5rem); line-height: 1; }
+.app-look.look-pm-map .look-won svg { width: calc(var(--look-house) * 0.24); height: calc(var(--look-house) * 0.24); }
+.app-look.look-pm-map .look-won circle { fill: var(--good); stroke: var(--look-ink); stroke-width: 1.6; }
+
+/* The sign holds the level row, read only: Leo, a paw print for each walk under each open place's small picture, and the facts bar. */
+.app-look.look-pm-map .look-sign .pm-level-row { max-width: 100%; margin: 2px 0 0; padding: 0; }
+.app-look.look-pm-map .look-sign .pm-level-drawn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: min(0.375rem, 9.6px) min(0.875rem, 22.4px); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.app-look.look-pm-map .look-sign .pm-level-drawn > .pm-dog { display: block; width: min(3.125rem, 80px); line-height: 0; }
+.app-look.look-pm-map .look-sign .pm-level-group { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.app-look.look-pm-map .look-sign .pm-level-place { width: min(3.875rem, 99px); line-height: 0; overflow: hidden; border: 2px solid var(--look-ink); border-radius: 6px; }
+.app-look.look-pm-map .look-sign .pm-level-place svg { display: block; width: 100%; height: auto; }
+.app-look.look-pm-map .look-sign .pm-level-group .pm-paws { display: flex; flex-wrap: nowrap; gap: 2px; max-width: none; }
+/* A print has a floor of 20 and a line of 2 (the review: the thin outlines, about 15 across on a phone, were too faint for a child). */
+.app-look.look-pm-map .look-sign .pm-paw { width: max(20px, min(1rem, 26px)); height: max(20px, min(1rem, 26px)); fill: var(--look-paper); stroke: var(--look-ink); stroke-width: 2; }
+.app-look.look-pm-map .look-sign .pm-paw.on { fill: var(--look-ink); }
+.app-look.look-pm-map .look-sign .pm-level-facts { flex: none; display: flex; align-items: center; gap: 6px; font: 800 min(1.125rem, 28.8px) / 1 var(--font-num, "Nunito", system-ui, sans-serif); }
+.app-look.look-pm-map .look-sign .pm-level-facts .bar { flex: none; display: block; position: static; box-sizing: border-box; width: min(3.5rem, 89.6px); height: min(0.625rem, 16px); overflow: hidden; border: 2px solid var(--look-ink); border-radius: 7px; background: var(--look-paper); box-shadow: none; }
+.app-look.look-pm-map .look-sign .pm-level-facts .bar i { display: block; height: 100%; background: var(--good); }
+@media (min-width: 600px) and (min-height: 600px) {
+  .app-look.look-pm-map .look-sign .pm-level-drawn > .pm-dog { width: min(4.375rem, 112px); }
+  .app-look.look-pm-map .look-sign .pm-level-place { width: min(5.75rem, 147px); }
+  .app-look.look-pm-map .look-sign .pm-level-facts .bar { width: min(5.625rem, 144px); }
+}
+
+/* The later places over the hills: each place's own picture is its key. An open one is the look's white key; a closed one is the look's
+   Closed part, with its picture pale and its padlock, grey with its ink outline, on a white badge in the key's lower corner, so the
+   picture stays whole and the padlock is read against white. The badge is sized from the picture and not from the text, and stays
+   inside the key (a badge hanging off it sent the places to a list). */
+.app-look.look-pm-map .look-placekey, .app-look.look-pm-map a.look-placekey { position: relative; flex-direction: column; justify-content: center; min-width: 44px; min-height: 44px; padding: 6px 8px 8px; }
+.app-look.look-pm-map .look-placepic { width: var(--look-pm-pic); line-height: 0; }
+.app-look.look-pm-map .look-placepic svg { display: block; width: 100%; height: auto; overflow: visible; }
+.app-look.look-pm-map .look-placekey .look-whose { position: absolute; right: 3px; bottom: 3px; box-sizing: border-box; justify-content: center; width: calc(var(--look-pm-lw) * 1.5); height: calc(var(--look-pm-lw) * 1.5); border: 2px solid var(--look-ink); border-radius: 50%; background: var(--look-paper); font-size: 0; }
+.app-look.look-pm-map .look-placekey .look-lock { width: calc(var(--look-pm-lw) * 0.8); height: var(--look-pm-lw); }
+
+/* The lawn: the go key, the one yellow key, and the hint, the look's small white key. The lawn grows to hold them (the look gives it a
+   set height under a ride and on a short window), and they stand side by side where both fit, else the go key over the hint. */
+.app-look.look-pm-map .look-hood .look-lawn { height: auto; }
+.app-look.look-pm-map .look-hood[data-land="sky"] .look-lawn { min-height: 84px; }
+.app-look.look-pm-map .look-pm-keys { position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 16px; padding: 8px 0 2px; }
+/* Under a ride the lawn has no padding of its own (the land far below fills it), so the keys keep clear of what the device covers themselves. */
+.app-look.look-pm-map .look-hood[data-land="sky"] .look-pm-keys { padding: 10px calc(var(--safe-r) + 12px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 12px); }
+.app-look.look-pm-map .look-pm-keys .look-press { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; margin: 0; padding: 0; text-decoration: none; }
+/* As tall as today's go button (88 at the usual size) and never shorter, and as wide as the room allows up to today's 43rem. Leo is as big
+   as his room lets him, so he never spills out of a narrow key at a large text size. */
+.app-look.look-pm-map .look-gokey { flex: 1 1 11rem; min-width: min(11rem, 100%); max-width: 43rem; height: 5.5rem; min-height: 44px; gap: 1rem; padding: 0 2.2rem; }
+.app-look.look-pm-map .look-gokey-leo { flex: 0 1 5.8rem; min-width: 40px; line-height: 0; }
+.app-look.look-pm-map .look-gokey-leo svg { display: block; width: 100%; height: auto; overflow: visible; }
+.app-look.look-pm-map .look-gokey .look-go { flex: none; width: 1.9rem; height: 1.9rem; }
+.app-look.look-pm-map .look-hint { flex: none; height: 3.5rem; min-height: 44px; gap: 0.55rem; padding: 0 1.05rem; }
+.app-look.look-pm-map .look-hintframe { flex: none; line-height: 0; }
+.app-look.look-pm-map .look-hintframe svg { display: block; width: 3.7rem; height: auto; overflow: visible; }
+.app-look.look-pm-map .look-hintframe .pm-frame { fill: var(--look-paper); stroke: var(--look-ink); }
+.app-look.look-pm-map .look-hintframe .pm-cell { stroke: var(--muted); }
+.app-look.look-pm-map .look-hintframe .pm-dot { fill: var(--blue); }
+.app-look.look-pm-map .look-hint .look-hintarrow { flex: none; display: block; width: 1.2rem; height: 1.2rem; }
+.app-look.look-pm-map .look-hint .look-hintarrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.app-look.look-pm-map .look-hintnum { flex: none; font: 800 1.75rem / 1 var(--font-num, "Nunito", system-ui, sans-serif); }
+@media (min-width: 600px) and (min-height: 600px) { .app-look.look-pm-map .look-hood[data-land="sky"] .look-lawn { min-height: 150px; } }
+@media (orientation: landscape) { .app-look.look-pm-map .look-hood[data-land="sky"] .look-lawn { min-height: 90px; } }
+@media (orientation: landscape) and (max-height: 599px) { .app-look.look-pm-map .look-hood .look-lawn, .app-look.look-pm-map .look-hood[data-land="sky"] .look-lawn { min-height: 30px; } }

@@ -3605,3 +3605,148 @@ body.calm .paw-map .map-spot.nudge .paw-lock { animation: none; transform: rotat
 }
 /* ---------- end of the later places' grounds ---------- */
 /* ---------- end of the paw trail map ---------- */
+
+/* ---------- Fractions (Issue #358, plans/358-fractions.md, Step 3) ----------
+   The shared parts of the four games: a stacked fraction, a street cut in equal parts, a treat, cards and places. The page itself
+   is drawn in the app's look (Step 4); these are the parts every screen of the house shares, sized in em and rem so Larger Text
+   scales them, and with no inline style attribute (the street's position is a custom property set from the script). */
+.fractions-house .actions, .fractions-results .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1rem; }
+.fr-level { margin: 0.5rem 0 0; font-weight: 700; }
+.fr-grownups { margin-top: 1.5rem; }
+/* Its opener is a target like any other, as tall as a finger with padding above and below the line, as Plus and Minus's grown-up folds are (it had no padding and was found too short by the grade 4 drawings' check, 2026-12-09). */
+.fr-grownups > summary { cursor: pointer; padding: 12px 0; font-weight: 700; color: var(--blue); }
+.fr-grownups > summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+
+/* The fraction, stacked: the top number over a bar over the bottom one. */
+.fr-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; font-family: var(--font-num); font-weight: 700; line-height: 1; }
+.fr-num { padding: 0 0.14em 0.06em; border-bottom: 0.09em solid currentColor; }
+.fr-den { padding-top: 0.06em; }
+
+.fr-sign { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; margin: 0.75rem 0; text-align: center; }
+.fr-big { font-size: clamp(2.6rem, 8vw, 4rem); }
+.fr-big:empty { display: none; }
+.fr-ask { margin: 0; font-size: 1.2rem; font-weight: 700; text-wrap: balance; }
+.fr-line { min-height: 2.9em; margin: 0.5rem 0; text-align: center; }
+.fr-board { display: flex; flex-direction: column; gap: 1rem; align-items: stretch; margin: 0.5rem 0; }
+.fr-keys, .fr-extras { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+.fr-keys { flex-direction: column; align-items: stretch; }
+.fr-extras:empty { display: none; }
+.fr-check { display: inline-flex; align-items: center; justify-content: center; min-height: 60px; padding: 10px 20px; border: 1px solid transparent; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 1.15rem; }
+.fr-check.not-ready { opacity: 0.5; }
+.fr-check:focus-visible, .fr-spot:focus-visible, .fr-bit:focus-visible, .fr-slot:focus-visible, .fr-treat:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.fr-step { flex: 1 1 8rem; min-height: 2.75rem; white-space: nowrap; }   /* 44 px at the default text size, and it grows with Larger Text. One line: wrapped, a key was two lines tall and pushed Check below an iPhone's window; where two keys do not fit side by side, the row wraps and each takes a row of its own */
+/* A step key that cannot go further (Fewer cuts at one part) still takes its tap and does nothing, as Check does: .btn[aria-disabled]
+   turns pointer events off, and a tap would then land on what is behind it. */
+.fr-step[aria-disabled] { pointer-events: auto; }
+
+/* A street: Leo's house, the road in equal parts, the park. The road is the number line from 0 to 1. */
+.fr-street { --end: clamp(2rem, 6vw, 3.5rem); display: grid; grid-template-columns: var(--end) 1fr var(--end); align-items: end; column-gap: 0.25rem; }
+.fr-end svg { display: block; width: var(--end); height: var(--end); }
+.fr-road { position: relative; height: 3rem; margin: 6rem 0 3rem; border: 3px solid var(--text); border-radius: 8px; background: var(--dog-road); }
+.fr-small .fr-road { height: 1rem; margin: 1.6rem 0 3.2rem; border-width: 2px; }   /* room under it for its own tick names (a stacked fraction is about 2.4rem), so the street below never lies on them */
+.fr-small { --end: 1.4rem; align-items: center; }
+.fr-dash { position: absolute; left: 6px; right: 6px; top: calc(50% - 1.5px); height: 3px; background: repeating-linear-gradient(90deg, #ffffff 0 12px, transparent 12px 22px); }
+.fr-part { position: absolute; top: 0; bottom: 0; left: calc(var(--i) / var(--b) * 100%); width: calc(100% / var(--b)); display: grid; place-items: center; }
+.fr-part.fr-counted { background: var(--yellow-soft); }
+.fr-count { font-family: var(--font-num); font-weight: 700; font-size: 1.05rem; line-height: 1; }
+.fr-tick { position: absolute; top: -0.7rem; bottom: -0.7rem; left: calc(var(--i) / var(--b) * 100%); width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); }
+.fr-label { position: absolute; top: calc(100% + 0.8rem); left: calc(var(--i) / var(--b) * 100%); transform: translateX(-50%); padding: 2px 5px; border-radius: 8px; background: rgba(255, 255, 255, 0.85); font-size: 0.9rem; }
+.fr-crowded .fr-label:not(.fr-keep) { visibility: hidden; }   /* where names would run together, only 0 and 1 show */
+/* A spot to tap: as wide as a part (the script hides it where a part is under 44 px, and Step keys take over), tall enough to reach past the road. */
+.fr-spot { position: absolute; top: -1rem; left: calc(var(--i) / var(--b) * 100%); width: min(4rem, 100% / var(--b)); height: 4rem; transform: translateX(-50%); padding: 0; border: 0; background: none; }
+.fr-spot[aria-disabled="true"] { cursor: default; }
+.fr-dot { position: absolute; left: 50%; top: 50%; width: 1.4rem; height: 1.4rem; transform: translate(-50%, -50%); border: 3px solid var(--text); border-radius: 50%; background: var(--surface); }
+.fr-spot[aria-pressed="true"] .fr-dot { background: var(--accent); }
+.fr-ring { position: absolute; top: 50%; left: calc(var(--i) / var(--b) * 100%); width: 2.2rem; height: 2.2rem; transform: translate(-50%, -50%); border: 4px solid var(--text); border-radius: 50%; background: var(--accent); }
+.fr-marker { position: absolute; bottom: calc(100% - 4px); left: calc(var(--i, 0) / var(--b) * 100%); width: clamp(5rem, 16vw, 8rem); transform: translateX(-50%); pointer-events: none; }
+.fr-marker.fr-ball { width: 1.8rem; bottom: calc(100% + 1px); }
+.fr-small .fr-marker.fr-ball { width: 1.3rem; }
+.fr-marker.fr-at-home { transform: translateX(-22%); }
+.fr-marker.fr-at-park { transform: translateX(-78%); }
+.fr-marker svg, .fr-ballart svg { display: block; width: 100%; height: auto; }
+.fr-two { position: relative; display: grid; gap: 0.4rem; }
+.fr-two.fr-joined::after { content: ""; position: absolute; top: 2.5rem; bottom: 1.5rem; left: calc(var(--end, 1.4rem) + 0.25rem + (100% - 2 * var(--end, 1.4rem) - 0.5rem) * var(--x)); border-left: 4px dashed #b4471d; pointer-events: none; }
+
+/* Share it: the dogs who share, and the treat cut in equal parts, some colored. */
+.fr-dogs { display: flex; justify-content: center; gap: 0.5rem; }
+.fr-dog { width: 2.4rem; height: 2.4rem; border: 3px solid var(--text); border-radius: 50%; background: #e9c79b; }
+.fr-treat { display: flex; width: 100%; min-height: 4.5rem; padding: 0; border: 3px solid var(--text); border-radius: 18px; overflow: hidden; background: #f3d29b; }
+.fr-bit { flex: 1 1 0; min-width: 0; min-height: 2.75rem; padding: 0; border: 0; border-left: 3px solid var(--text); background: transparent; }
+.fr-bit:first-child { border-left: 0; }
+.fr-bit.fr-shaded { background: #d9772b; }
+.fr-say { margin: 0; text-align: center; font-family: var(--font-num); font-weight: 700; }
+.fr-treats { display: flex; flex-direction: column; gap: 1rem; }
+.fr-treats .fr-treat { min-height: 4rem; cursor: pointer; }
+.fr-picked { border-style: dashed; }
+.fr-ringed { outline: 6px solid var(--accent); outline-offset: 3px; }
+
+/* Line up: the cards to tap, and the places from least to most. */
+.fr-cards, .fr-slots { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9rem; }
+.fr-card { width: 5.5rem; min-height: 5.5rem; font-size: 2rem; }
+.fr-card.fr-used { opacity: 0.35; }
+.fr-slot { position: relative; display: grid; place-items: center; width: 5.5rem; min-height: 5.5rem; padding: 0; border: 3px dashed var(--text); border-radius: 18px; background: rgba(255, 255, 255, 0.55); font-size: 2rem; }
+.fr-slot.fr-filled { border-style: solid; background: var(--surface); }
+.fr-slotname { position: absolute; top: -0.9rem; padding: 0 6px; border-radius: 8px; background: var(--surface); font-size: 0.95rem; font-weight: 700; }
+.fr-stack { display: grid; gap: 0.25rem; padding: 0.5rem 0.75rem; border: 3px solid var(--text); border-radius: 18px; background: var(--surface); }
+.fr-stackrow { display: grid; grid-template-columns: 2.5rem 1fr; align-items: center; gap: 0.4rem; }
+.fr-stacklabel { font-size: 1.4rem; }
+
+/* Grade 4 (Step 7c, as the owner picked the drawings in plans/358-fractions/r2/): the half's flag, Half way's sides and signs, and
+   Put together's pieces and cut keys. The boards hold more than grade 3's, so their parts stand closer together. */
+.fr-board.fr-tight { gap: 0.55rem; }
+.fr-street.fr-flagged .fr-road { margin-top: 2.4rem; }
+.fr-flag { position: absolute; bottom: calc(100% - 2px); left: calc(var(--i) / var(--b) * 100%); width: 1.5rem; transform: translateX(-17%); pointer-events: none; }
+.fr-flag svg { display: block; width: 100%; height: auto; }
+.fr-halfcards .fr-card { width: 4.6rem; min-height: 4.6rem; font-size: 1.7rem; }
+.fr-cards .fr-picked { transform: translateY(-6px); box-shadow: 0 0 0 4px #e9b949, 0 6px 0 var(--text); }
+
+/* The three sides of the half, side by side, each a target that takes the picked card. In the sign step two of them stand with
+   the box for the sign between them, read across. */
+.fr-trays { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.fr-trays.fr-compare { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; }
+.fr-tray { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.3rem; min-width: 0; min-height: 4.4rem; padding: 0.35rem 0.25rem; border: 3px dashed var(--text); border-radius: 16px; background: rgba(255, 255, 255, 0.55); color: var(--text); font: inherit; }
+.fr-compare .fr-tray { min-height: 0; border-style: solid; }
+.fr-tray:focus-visible, .fr-cut:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.fr-trayname { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.2rem; font-size: 0.95rem; font-weight: 700; line-height: 1.15; }
+.fr-trayname .fr-frac { font-size: 0.9rem; }
+.fr-in { font-size: 1.6rem; }
+.fr-blank { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border: 3px dashed var(--text); border-radius: 12px; font-size: 2rem; font-weight: 700; }
+.fr-signs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.fr-signkey { display: grid; place-items: center; gap: 0.1rem; min-height: 4.2rem; padding: 0.3rem; }
+.fr-signkey.fr-picked { background: #e9b949; }
+.fr-sym { font-size: 2rem; line-height: 1; font-weight: 700; }
+.fr-symword { font-size: 0.9rem; }
+
+/* After a miss: each fraction on its own bar of one length, with the half marked down through both. */
+.fr-halfstack { position: relative; display: grid; gap: 0.7rem; margin: 2.6rem 0 0.4rem; }
+.fr-halfstack:empty { display: none; }
+.fr-halfrow { display: grid; grid-template-columns: 2.6rem 1fr; align-items: center; gap: 0.5rem; }
+.fr-rowfrac { font-size: 1.3rem; }
+.fr-halfline { position: absolute; top: -0.6rem; bottom: -0.6rem; left: calc(3.1rem + (100% - 3.1rem) / 2); border-left: 4px dashed #b4471d; pointer-events: none; }
+.fr-halftag { position: absolute; top: -2.3rem; left: 0; transform: translateX(-50%); padding: 0 4px; border-radius: 6px; background: var(--surface); font-size: 0.95rem; }
+
+/* Put together: the treat as a bar with a fraction in each piece put in, and the sum under it. */
+.fr-bar { min-height: 3.6rem; }
+.fr-bar .fr-bit { display: grid; place-items: center; }
+/* A piece's tag is as large as its part allows: at twelfths, or at Larger Text, a part is narrower than "12" at the text's size, so the
+   tag shrinks to the part (a container's width shared by its parts). The sum under the bar says every piece at full size. */
+.fr-tagged { container-type: inline-size; }
+.fr-tag { font-size: min(0.85rem, calc(100cqi / var(--b) / 1.9)); }
+.fr-eq { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.3rem; margin: 0; font-size: 1.4rem; font-weight: 700; }
+
+/* Take apart: the whole small above, the part being cut large, a cut key under each join. */
+.fr-whole { max-width: 15rem; min-height: 1.5rem; height: 1.5rem; margin: 0 auto; }
+.fr-apart { position: relative; height: 7.2rem; margin: 0 0.4rem; container-type: inline-size; }
+.fr-piece { position: absolute; top: 0; left: calc(var(--from) / var(--a) * 100%); width: calc(var(--n) / var(--a) * 100% - 8px); height: 3.7rem; margin-left: 4px; display: flex; overflow: hidden; border: 3px solid var(--text); border-radius: 12px; background: #d9772b; }
+.fr-unit { flex: 1 1 0; }
+.fr-unit + .fr-unit { border-left: 2px solid rgba(23, 32, 43, 0.55); }
+.fr-piecename { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 2px 6px; border-radius: 8px; background: var(--surface); font-size: 1.25rem; }
+/* A cut key grows with the text, but never past its share of the row (so two never touch), and never under a finger. */
+/* Its height is its width, both from one size in the row's own width (cqi): WebKit did not keep a button's aspect-ratio, and the key
+   was an oval on the iPad. */
+.fr-cut { --size: clamp(44px, 2.9rem, calc(100cqi / var(--a) - 6px)); position: absolute; top: 4.2rem; left: calc(var(--j) / var(--a) * 100%); width: var(--size); height: var(--size); padding: 0.45rem; transform: translateX(-50%); border: 3px solid var(--text); border-radius: 50%; background: var(--surface); }
+.fr-cut[aria-pressed="true"] { background: #e9b949; }
+.fr-cutart, .fr-cutart svg { display: block; width: 100%; height: 100%; }
+.fr-found { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.3rem 0.8rem; padding-top: 0.4rem; border-top: 2px dashed var(--text); }
+.fr-foundhead { font-size: 1rem; font-weight: 700; }
+.fr-foundway { display: inline-flex; align-items: center; gap: 0.15rem; padding: 0 0.4rem; border-radius: 8px; background: rgba(23, 32, 43, 0.07); font-size: 1rem; }

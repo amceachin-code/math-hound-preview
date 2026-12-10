@@ -920,10 +920,21 @@
   }
 
   /**
-   * The moments that have shown the drawn hand on this device, as kept in the settings (pmHand): one id a game, and
-   * "play-miss" and "balloons-miss" for the first miss of Play and of Balloons, which can come rounds after its first question. Unknown ids are dropped.
+   * The line for the find the drawn hand shows (task 7.7 of Issue #329): "Which tag had 5?" then the tap, "Which tag had 5? Tap the
+   * swing." The hand is hidden from screen readers, so this line is what it means. `picture` is the picture the answer's tag now shows.
    */
-  const PM_HAND_IDS = Object.freeze(["play", "play-miss", "balloons", "balloons-miss", "cards", "walk", "tags", "pull"]);
+  function pmTagsFindShownSaid(fact, picture, dog = "Leo") {
+    return tagSign("which", "easy", fact) + " Tap " + tagPictureName(picture, dog) + ".";
+  }
+
+  /**
+   * The moments that have shown the drawn hand on this device, as kept in the settings (pmHand): one id a game, and
+   * "play-miss", "balloons-miss" and "walk-miss" for the first miss of Play, of Balloons and of a walk, which can come rounds after its first
+   * question. Tag Shuffle
+   * has four moments, each its own mark (question 11): "tags" for the first question, "tags-find" for the first find, "tags-miss" for the lit
+   * tag after the first wrong answer and "tags-lost" for the lit tag after the first lost find. Unknown ids are dropped.
+   */
+  const PM_HAND_IDS = Object.freeze(["play", "play-miss", "balloons", "balloons-miss", "cards", "walk", "walk-miss", "tags", "tags-find", "tags-miss", "tags-lost", "pull"]);
   function pmHandList(raw) {
     return PM_HAND_IDS.filter((id) => Array.isArray(raw) && raw.includes(id));
   }
@@ -6082,6 +6093,97 @@
     };
   }
 
+  // ---------- Pull together (the younger side) ----------
+  //
+  // Issue #329, step 10 (plans/329-pm-look-and-games.md, "Pull together"): two children on one team, taking turns
+  // on one set of keys, pull the park's dogs into the puddle. It is not a race, so its rules are not tugRun's (which
+  // keeps refusing plus and minus facts): the rope pulls one step after EVERY turn, right or missed, once that
+  // turn's answer tap is done, and the puddle's edge is PM_PULL_STEPS steps away, so the splash always follows the
+  // last turn's pull and a miss costs nothing. Each side's questions come from its own tugStream, which deals its
+  // pool and brings a miss back later in that side's own questions.
+
+  const PM_PULL_TURNS = 10;                     // turns each child takes in a round
+  const PM_PULL_STEPS = 2 * PM_PULL_TURNS;      // steps to the puddle's edge: one a turn, so the 20th pull reaches it
+
+  /**
+   * One round of Pull together.
+   *   pools  { blue, yellow }: each side's plus and minus facts (pmPool at the level). A times or divide fact is
+   *          refused by name, and so is an empty pool: the game is offered only where pmPool has facts.
+   *   rng    the round's random source; each side's questions get a source of their own made from it, as tugRun does.
+   * ask()          { n, side, fact }: the open turn (Blue first, then turn about), the same until it ends; null once
+   *                the round is over.
+   * answer(given)  the number tapped. Returns { type, side, key, given, correct, pulled, rope, splash }:
+   *                "right"   a right first tap: the turn ends and the rope pulls a step.
+   *                "miss"    a wrong first tap: the turn waits for the lit answer, and the fact comes back later.
+   *                "lit"     the tap on the lit answer after a miss: the turn ends and the rope pulls a step.
+   *                          `correct` is null, since the child tapped the answer shown, not one she knew.
+   *                "ignored" any other tap: none open, or a waiting turn's other keys (no key on the event).
+   *                Only "right" and "miss" are the child's own answers, the ones the screen may record.
+   *                `rope` is the steps pulled so far; `splash` is true on the pull that reaches the edge.
+   */
+  function pmPullRun(pools, rng) {
+    for (const side of DUO_SIDES) {
+      const pool = pools[side] || [];
+      if (!pool.length) throw new Error("pmPullRun: " + side + " has no facts");
+      for (const f of pool) {
+        const op = factOp(f);
+        if (!isPlusMinus(op)) throw new Error("pmPullRun: " + shownValue(f) + " is a " + OP_TABLE[op].said + " fact, and Pull together is played with plus and minus facts only");
+      }
+    }
+    const streams = {};
+    for (const side of DUO_SIDES) streams[side] = tugStream(pools[side], mulberry32(Math.floor(rng() * 0x7fffffff)));
+    let rope = 0, open = null, waiting = false;
+    const ticks = { blue: 0, yellow: 0 };   // first-try right answers, for the end's two ten frames
+    const missed = new Map();               // key: fact, anyone missed, for the tests (the end lists none)
+    const done = () => rope >= PM_PULL_STEPS;
+    // Turn n (from 1) is Blue's when n is odd: one turn, one pull, so the turn number is always the rope plus one.
+    const sideOf = (n) => DUO_SIDES[(n - 1) % 2];
+
+    function ask() {
+      if (done()) return null;
+      if (!open) {
+        const n = rope + 1, side = sideOf(n);
+        open = { n, side, fact: streams[side].next() };
+      }
+      return open;
+    }
+    /** The open turn ends: the rope pulls one step. */
+    function pull(event) {
+      rope++;
+      open = null;
+      waiting = false;
+      return Object.assign(event, { pulled: true, rope, splash: rope === PM_PULL_STEPS });
+    }
+    function answer(given) {
+      if (done() || !open) return { type: "ignored", pulled: false, rope, splash: false };
+      const { side, fact } = open;
+      const base = { side, key: fact.key, given };
+      if (waiting) {
+        if (given !== fact.answer) return { type: "ignored", side, pulled: false, rope, splash: false };
+        return pull(Object.assign(base, { type: "lit", correct: null }));
+      }
+      if (given === fact.answer) {
+        ticks[side]++;
+        return pull(Object.assign(base, { type: "right", correct: true }));
+      }
+      waiting = true;
+      streams[side].missed(fact);
+      missed.set(fact.key, fact);
+      return Object.assign(base, { type: "miss", correct: false, pulled: false, rope, splash: false });
+    }
+    return {
+      ask, answer,
+      get rope() { return rope; },
+      get done() { return done(); },
+      get waiting() { return waiting; },
+      /** Whose turn it is, or null once the round is over. */
+      get side() { return done() ? null : sideOf(rope + 1); },
+      ticks: () => Object.assign({}, ticks),
+      /** The facts anyone missed this round, once each, in table order. */
+      missed: () => [...missed.values()].sort(compareFacts)
+    };
+  }
+
   /**
    * The helper dogs for the next round, after `winner` won with `pulls` ({ blue, yellow }, the right answers each
    * side made). A helped winner gives one helper back (a helper a grown-up set too); otherwise a win by a lot (the
@@ -8693,6 +8795,7 @@
     "/tables/practice": Object.freeze(["/practice", "/review", "/learn"]),
     "/tables": Object.freeze(["/dog/go"]),
     "/dog": Object.freeze(["/dog/build", "/dog/swim", "/dog/dig", "/dog/picnic", "/dog/climb"]),
+    "/fractions": Object.freeze(["/fractions/street", "/fractions/share", "/fractions/lineup", "/fractions/same", "/fractions/half", "/fractions/together"]),
     "/diploma": Object.freeze(["/diploma/go"])
   });
 
@@ -9164,6 +9267,28 @@
     return { built, pool, run: dogRun(built, pool, stats, rng) };
   }
 
+  /**
+   * The younger walk's bar in the app's own look (task 9.1 of plans/329-pm-look-and-games.md, question 14 C, as the owner
+   * picked it on 2026-12-09). Each stop and the finale take an equal part of the bar, so its length says how many stops are
+   * left: children of this age read "how far" by length, and by answers the six stops of one answer sat in the bar's first
+   * half, so a child halfway along looked a third of the way (the learning and design reviews of task 9.0).
+   *   parts   each stop's right answers, in order, then the finale's (built.stops and built.finale)
+   *   done    the right answers given so far
+   * Returns { share, at, ends }: how full the bar is, 0 to 1 (the stops passed, and the part of the one Leo is at); the
+   * part he is at, 0 based (parts.length once the walk is done); and where each stop's notch is, as a share of the bar.
+   * The finale's part ends at the bar's goal, so it has no notch.
+   */
+  function pmWalkBar(parts, done) {
+    let left = Math.max(0, done), passed = 0, part = 0;
+    for (const n of parts) {
+      if (left >= n) { passed += 1; left -= n; continue; }
+      part = left / n;
+      break;
+    }
+    const count = parts.length;
+    return { share: count ? (passed + part) / count : 0, at: passed, ends: parts.slice(0, -1).map((_, i) => (i + 1) / count) };
+  }
+
   // The younger walk's sentences (Issue #136, "Reading"). A child on this side need read no word to play, so these
   // are for a screen reader (and the Grown-ups lines for a grown-up): nothing here is drawn. Each reader's sentence
   // is short, says no sign and no operation, and uses words a 6 year old knows by ear; tests/pm-walk-words.test.js
@@ -9219,11 +9344,16 @@
    * on the paw trail map the dog on its yellow plate marks that stone for the eye, and this says it aloud. No
    * number is in the name, though an unwalked stone shows one: on a math side a spoken bare number may be heard
    * as an answer.
+   *
+   * With `number`, the plate's number on the app's own look of the map (task 8.1 of plans/329-pm-look-and-games.md,
+   * question 10 B: a house for each street with a number on its plate, and no word), it opens the name: "Street 3,
+   * Oak Street, walked." So Voice Control can hear "Tap Street 3" for the plate it sees. The owner picked this on
+   * 2026-12-09. The website's stones have no plate and pass no number, so its names are as they were.
    */
-  function pmStreetName(street, walked, next) {
+  function pmStreetName(street, walked, next, number) {
     const place = placeOf(street.id);
     const done = placeWord(place ? place.id : "neighborhood", "done");
-    return street.name + ", " + (walked ? done : "not " + done + " yet") + (next ? ", up next" : "") + ".";
+    return (number ? "Street " + number + ", " : "") + street.name + ", " + (walked ? done : "not " + done + " yet") + (next ? ", up next" : "") + ".";
   }
 
   /** A place card on the younger map: "Shell Beach opens when Leo is a Pup." while closed, "Go to Shell Beach." once open. */
@@ -11593,7 +11723,7 @@
     PM_SETS, PM_PATH, PM_LEVELS, PM_SET_MAX, parseSets, pmSet, pmSetFacts, pmLevelSets, pmSetsOf, keyOp, isLogKey,
     PM_ROUND, PM_COMEBACKS, PM_OWED, PM_EACH_SIGN, PM_DOTS_UNTIL, PM_NO_FIRST_ROUND, pmFactLevel, pmAddingFact, pmQuestionSaid, pmShownSaid, pmComeBackAt, PM_HAND_IDS, pmMissSaid, pmCardsStartSaid, pmKnown, pmLastWrong, pmSetProgress, pmLevelProgress, pmLevelName, pmLevelDone, PM_GAMES_WORD, pmGamesSaid, pmNextSet, pmPlace, pmMarkPlace,
     pmSetOpened, pmRound, pmPool, pmReachedPool, pmCardPairs, pmSummary, pmShowDots, pmDots,
-    PM_WALK_RECIPES, PM_WALK_ANSWERS, pmWalkRecipe, pmMarkWalk, pmWalkRun,
+    PM_WALK_RECIPES, PM_WALK_ANSWERS, pmWalkRecipe, pmMarkWalk, pmWalkRun, pmWalkBar,
     pmFriendJoinLine, pmBoneLine, pmArriveLine, pmLookName, pmLevelFacts, normalizePmDog, pmEverLearned, pmWalkedIn, pmDogLevel, withPmLevel, pmMarkWalked, pmLevelUps, markPmLevelsSaid, pmPlaceOpen, pmNextWalk,
     pmWalkTileName, pmMapRows, pmMoreFactsLine, pmStreetName, pmPlaceCardName, pmGoName, pmSignLines, pmEndHeading, pmFriendLine, pmCardLines, pmCardSaid, pmMoveLine, pmMomentLine, pmStartLine, pmGrownupsLines,
     PM_SIDE, PM_LEVEL_DEFAULT, PM_PATHS, screenSide, pmLinkTo, pmFromLink, pmLevelFor, pmSessionEntry, isPmSession,
@@ -11602,10 +11732,10 @@
     normalizeSettings, settingsFromParams, settingsToParams, questionPool, deal, choices,
     HOME_GROUPS, HOME_MAP_LINE, HOME_OPEN_DEFAULT, homeGroupName, homeFolding, homeOpenList, homeOpenIsDefault,
     digitCount, emptyStat, recordAnswer, factLevel, weight, pickNext,
-    practiceRun, PRACTICE_COMEBACK_AFTER, staleFacts,
+    practiceRun, PRACTICE_COMEBACK_AFTER, staleFacts, missDeck,
     tableProgress, REVIEW_COUNT, isWeak, weakFacts, reviewLinkText, reviewTitle, speedPlan, bestKey, beats, recordBest, speedBestNote, speedBlurb,
     BALLOON_COUNT, BALLOON_GRACE_MS, BALLOON_BEST_MIN_RIGHT, BALLOON_RISE_MS, balloonPlan, balloonBestKey, stopwatchShown, stopwatchSaid, beatsTime, recordBalloonTime, balloonTimeNote, noteText, withoutClockLeftovers, balloonLevel, balloonLimit, questionClock, balloonRun, balloonNote,
-    TAG_COUNT, TAG_SWAPS, TAG_SPOTS, TAG_PICTURES, TAG_BALLS, TAG_LEVELS, TAG_SURPRISE, TAG_TURNS, TAG_SPOT_NAMES, TAG_SIGN_MOMENTS, TAG_WORDS, tagPlan, tagTurnLine, tagSpotsTouch, tagStartPictures, tagOrderAfter, tagSwaps, tagChoices, tagPictureChoice, pmFactSaid, pmTagName, pmTagsTurnSaid, pmTagsLostSaid, tagRun, tagRecord, tagSessionEntry, tagPictureName, tagSign, tagFoundLine, tagStars, tagSessionWords, tagSwapCount, tagSwapSaid, tagButtonName, tagQuestionSaid,
+    TAG_COUNT, TAG_SWAPS, TAG_SPOTS, TAG_PICTURES, TAG_BALLS, TAG_LEVELS, TAG_SURPRISE, TAG_TURNS, TAG_SPOT_NAMES, TAG_SIGN_MOMENTS, TAG_WORDS, tagPlan, tagTurnLine, tagSpotsTouch, tagStartPictures, tagOrderAfter, tagSwaps, tagChoices, tagPictureChoice, pmFactSaid, pmTagName, pmTagsTurnSaid, pmTagsLostSaid, pmTagsFindShownSaid, tagRun, tagRecord, tagSessionEntry, tagPictureName, tagSign, tagFoundLine, tagStars, tagSessionWords, tagSwapCount, tagSwapSaid, tagButtonName, tagQuestionSaid,
     DIPLOMAS, DIPLOMA_TIMES, diplomaSeconds, diplomaOutcome, learnCheckOutcome, reviewOutcome, DIPLOMA_LOST_LINE, diplomaSpec, diplomasFor, diplomaSpecFor, diplomaQuestions, diplomaPassed, diplomaOrder, markDiploma, diploma, LEARN_STAGES, LEARN_CHECK_COUNT, tableFacts, matchPairs, learnRun, markLearned, isLearned,
     MEMORY_PAIRS, MEMORY_MIN_PAIRS, MEMORY_HELP, memoryNeedsRange,
     memoryFacts, memoryStart, memoryPick, memoryFace, recordMet, recordUntimed, memoryRecord, memoryCardName, memoryLeft, memoryLine, memoryMove, memorySummary,
@@ -11619,7 +11749,7 @@
     squaresHintTarget, squaresHintPress, squaresHinted,
     squaresBoxName, squaresBoxLook, squaresBoxClues, squaresLeft, squaresLine, squaresSummary, squaresSetupWords, squaresSessionWords,
     DUO_COUNT, DUO_NEXT_MS, DUO_BEAT_MS, DUO_GO_MS, duoRevealMs, DUO_SIDES, DUO_NAMES, DUO_TILE_TAG, duoKey, duoOther, duoRun, duoRecord, duoSummary, duoLine, duoSaveLine, duoSavedLine, duoEnd, untimedRightNotFast,
-    TUG_STEPS, TUG_CLOSE_EVERY, TUG_HELPERS_MAX, TUG_BIG_WIN, TUG_GO_MS, TUG_NEXT_MS, TUG_RIGHT_SHOW_MS, TUG_HELPERS, tugHelperName, tugHelpersOk, tugStream, tugStep, tugRun, tugHelpersNext, tugRecord,
+    TUG_STEPS, TUG_CLOSE_EVERY, TUG_HELPERS_MAX, TUG_BIG_WIN, TUG_GO_MS, TUG_NEXT_MS, TUG_RIGHT_SHOW_MS, TUG_HELPERS, tugHelperName, tugHelpersOk, tugStream, tugStep, tugRun, tugHelpersNext, tugRecord, PM_PULL_TURNS, PM_PULL_STEPS, pmPullRun,
     tugPullsLeft, tugRopeSaid, tugRopeLine, tugGrowSaid, tugNearSaid, tugCopySaid, tugLine, tugTablesLine, tugHelpersLine, tugHelperNote, tugEnd,
     TUG_DOGS, TUG_TEAMS, TUG_SCENE, tugEdge, tugTeam, tugScarfBox, tugScenePlan, tugLean, tugTurn, tugScenePose, n2,
     DOG_SIZES, DOG_KINDS, DOG_FINALES, DOG_FRIENDS, PARK_REGULARS, PARK_PIECES, DOG_STREETS, DOG_NAMES, DOG_COATS, DOG_COMEBACK_AFTER,
