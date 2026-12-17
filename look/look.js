@@ -73,6 +73,7 @@
  *     runs(from, to, ms)      a step of Leo's, as a promise that is always fulfilled
  *     last(), rides(), paused(on), leave()   the last number is in; the end's words are there; a pause; the puzzle is over, or the child left it
  *   TTG_LOOK.blankets(parts) two children on one screen: Lightning round and Tug of war. { scene, arrange, step, first, fit, leave } (see blankets, below)
+ *   TTG_LOOK.pull(dog)       Pull together on the younger side (task 10.4): one sign over the park's strip, the keys under it. { arrange, leave } (see pull, below)
  *   TTG_LOOK.keepsPictureRow(pad)     whether the help picture for Go has a row above `pad` (app.js, pictureFits)
  *
  * The sizes and the road are worked out by pure functions (sizeSteps, sizesAcross, sizesDown, roadPlan, chartSizes,
@@ -1115,6 +1116,22 @@
 
   // How a line breaks. `wide(word, bold)` is how wide a word is, in its letters' size: the page measures it, and the test has the typeface's own list.
   /**
+   * Splits `text` at every space where `at(before, after)` is true: `before` is the text up to the space, `after` the text after it.
+   * It does what splitting at a regular expression with a lookbehind and a lookahead does. Safari older than 16.4 cannot parse a regular expression with a lookbehind, and
+   * one in this file stops the whole file loading there, so the app's look is lost (Issue #385: an iPad Air 2 stops at iPadOS 15).
+   * tests/look-old-safari.test.js keeps a lookbehind out of the look's files and checks this against the regular expressions it replaced.
+   */
+  function splitSpaces(text, at) {
+    const parts = [];
+    let from = 0;
+    for (let i = text.indexOf(" "); i !== -1; i = text.indexOf(" ", i + 1)) {
+      if (at(text.slice(0, i), text.slice(i + 1))) { parts.push(text.slice(from, i)); from = i + 1; }
+    }
+    parts.push(text.slice(from));
+    return parts;
+  }
+
+  /**
    * Where a row may not end: between a number and what it counts ("24 stickers", "100 jump ropes"), inside a fact ("24 ÷ 6 = 4"),
    * and between "first" and "number". It is done with no-break spaces, so the words and their signs stay the app's. `nouns` are the
    * story's own, as it writes them ("jump ropes"), so the look has no list of words. With the largest text in a small window "40 jump
@@ -1153,13 +1170,13 @@
   function breaks(text, size, width, { bold = true, spare = 0, most = 9, nouns, wide }) {
     const rows = (t) => rowsOf(glued(t, nouns, fitting(size, width, bold, wide)), size, width, bold, wide), free = rows(text), more = Math.max(free, Math.min(free + spare, most)), plain = { rows: free, parts: [text] };
     if (free === 1) return plain;
-    const ways = [/(?<=[.!,]) /, /(?<=[.!]) /].map((end) => {
+    const ways = [/[.!,]$/, /[.!]$/].map((end) => {
       const parts = [];
-      for (const one of text.split(end)) {
+      for (const one of splitSpaces(text, (before) => end.test(before))) {
         const both = parts.at(-1) + " " + one;
         if (parts.length && rows(both) === 1) parts[parts.length - 1] = both; else parts.push(one);
       }
-      const cut = parts.flatMap((t) => { const two = t.split(/(?<=:) /); return rows(t) > 1 && two.length > 1 && rows(two[0]) + rows(two[1]) <= rows(t) ? two : [t]; });
+      const cut = parts.flatMap((t) => { const two = splitSpaces(t, (before) => before.endsWith(":")); return rows(t) > 1 && two.length > 1 && rows(two[0]) + rows(two[1]) <= rows(t) ? two : [t]; });
       return { parts: cut, rows: cut.reduce((sum, t) => sum + rows(t), 0), whole: cut.every((t) => rows(t) === 1) };
     }).filter((w) => w.parts.length > 1);
     return ways.find((w) => w.whole && w.rows <= free) || ways.find((w) => w.whole && w.rows <= more) || ways.find((w) => w.rows <= free) || ways.find((w) => w.rows <= more) || plain;
@@ -1616,10 +1633,10 @@
       return n;
     };
     const tall = (lines, width, high) => lines.reduce((sum, l) => sum + rows(l, width) * l.size * high, 0);
-    const first = tied(top.level + (top.range ? " " + top.range : "")), example = how.split(/(?<=:) /).map((t) => tied(t)), level = (size, tone = "") => line(first, size, [top.level], tone), start = (size) => [level(size), ...example.map((t) => line(t, size, false, "muted"))];   // what it is for, and then the example, each begins a line
+    const first = tied(top.level + (top.range ? " " + top.range : "")), example = splitSpaces(how, (before) => before.endsWith(":")).map((t) => tied(t)), level = (size, tone = "") => line(first, size, [top.level], tone), start = (size) => [level(size), ...example.map((t) => line(t, size, false, "muted"))];   // what it is for, and then the example, each begins a line
     /** The ways to write what is said about an answer, the best first: "Not quite." and the end's words have a line of their own, and then they run on. */
     const ways = (said, [plain, big, won], end, tone) => {
-      if (!cut.has(said)) cut.set(said, [said.split(/(?<=quite\.) |(?<=\.) (?=You (?:found|filled))/).map((t) => tied(t)), [tied(said)]]);
+      if (!cut.has(said)) cut.set(said, [splitSpaces(said, (before, after) => before.endsWith("quite.") || (before.endsWith(".") && /^You (?:found|filled)/.test(after))).map((t) => tied(t)), [tied(said)]]);
       const [parts, whole] = cut.get(said), at = (size, list) => list.map((t) => line(t, size, true, tone));
       return [...(end ? [at(won, parts)] : []), at(big, parts), ...(parts.length > 1 ? [at(big, whole)] : []), at(plain, parts), ...(parts.length > 1 ? [at(plain, whole)] : [])];
     };
@@ -1877,7 +1894,7 @@
     if (!asked) return S;
     const [from, low, post, inset, usual, side] = T.garden, own = S.side ? usual : usual + s * Math.max(0, Math.min(S.W - S.safe.l - S.safe.r - (S.pad ? 48 : 8), usual * 1.4) - usual), to = Math.min(low, S.page - S.g - 2), left = asked.kind === "left", x = S.side && !S.pad ? S.safe.l + inset : Math.max(S.safe.l + 4, x0 + inset - (own - usual) / 2), w = Math.floor((hedge ? hedge[0] - (S.pad ? 14 : 4.5) * T.k : Math.min(S.W - S.safe.r - 4, x + own)) - x), inner = w - 2 * WAKE_SIGN - 2 * side, y = S.g + from, room = to - from - 2 * WAKE_SIGN;
     const pieces = (t) => t.match(/Still secret:|Empty:|Hint:|.* is shown to get you started\./g) || false, at = (parts, size) => parts.map((t) => words.line(t, size, pieces(t), asked.kind === "helped" && pieces(t) ? "blue" : "")), sizes = T.type.slice(3);
-    const ways = [tied(asked.text, left).split(/(?<=[.?]) (?=[A-Z])/), [tied(asked.text, left)], [tied(asked.text)]], tall = (lines, high = 1.2) => words.tall(lines, inner, high), tries = sizes.flatMap((size, i) => ways.slice(0, i < 2 ? 2 : 3).map((way) => at(way, size))), close = tries.find((lines) => tall(lines) <= room + 0.6) ? 1.2 : 1.1, fits = tries.find((lines) => tall(lines, close) <= room + 0.6), high = fits ? close : 1.2;
+    const ways = [splitSpaces(tied(asked.text, left), (before, after) => /[.?]$/.test(before) && /^[A-Z]/.test(after)), [tied(asked.text, left)], [tied(asked.text)]], tall = (lines, high = 1.2) => words.tall(lines, inner, high), tries = sizes.flatMap((size, i) => ways.slice(0, i < 2 ? 2 : 3).map((way) => at(way, size))), close = tries.find((lines) => tall(lines) <= room + 0.6) ? 1.2 : 1.1, fits = tries.find((lines) => tall(lines, close) <= room + 0.6), high = fits ? close : 1.2;
     // Where nothing fits, the list of squares has its least size, since it is the longest there is, and the others have their own.
     const lines = fits || at(ways.slice(0, 2).find((way) => tall(at(way, sizes[left ? 2 : 0])) < 1e4) || ways[2], sizes[left ? 2 : 0]), more = fits ? 0 : Math.ceil(tall(lines) - room + 8), box = boxed(x, y, w, to - from + more), lower = (b) => b && { ...b, y: b.y + more };
     const out = { ...S, page: S.page + more, garden: { ...box, side, over: more ? 4 : 0, size: lines[0].size, high, left, posts: S.g + post + more, lines } };
@@ -2350,7 +2367,7 @@
    * Between the letters and the sweater's edges is `near` at least, and 8 px between them and Show me, so a line never looks as if it did not fit.
    */
   function dashWords(S, long, line, tool, wide) {
-    const W = S.words, u = S.u, { a0, b0, keyX, keyY, kw } = dashSweater(S, long), sentences = line.split(/(?<=[.,!]) /), from = a0 + (W.fat ? W.from : 8) * u, near = W.near || 6 * u, apart = W.apart || 8 * u, H = W.foot - W.top, seam = u, collar = S.ball[2] * 0.1 + 1;
+    const W = S.words, u = S.u, { a0, b0, keyX, keyY, kw } = dashSweater(S, long), sentences = splitSpaces(line, (before) => /[.,!]$/.test(before)), from = a0 + (W.fat ? W.from : 8) * u, near = W.near || 6 * u, apart = W.apart || 8 * u, H = W.foot - W.top, seam = u, collar = S.ball[2] * 0.1 + 1;
     // The rows are in the sweater's middle. Their letters go from 0.36 of their size over a row's middle (0.43 with the dot of an i, 0.4 with an f) to its line, which is 0.35
     // under it, or further with a g, p, q or y and with a comma. Where they are too near to his foot or his top they are a little higher (`up`) or lower. At his top are his seam, the
     // collar of what is in his sweater, which comes a little down into it, and on the fat dog the round end of his back, which the first row begins under (`round`).
@@ -2779,7 +2796,7 @@
     return null;
   }
 
-  if (typeof module !== "undefined" && module.exports) module.exports = { pmWalkKeys, doneColor, doneSvg, litSvg, DONE, YOUNGER_BACK, handPlace, handPlaceIn, insideShape, LEAST_HAND, countSizes, pmPlaySizes, tagSizes, TAG, CAP_LEAST, wakeSizes, wakeStep, wakeDigit, DASH_WINDOWS, dashBoard, dashKind, dashWindow, dashWords, dashSweater, movieSizes, movieOf, MOVIES, nounsOf, rowsOf, glued, fitting, breaks, STORY_ROWS, unbroken, lineSizes, pmBalloonSizes, pmLineSizes, pmSign, pmBack, pmRing, pmAgainSize, washersAt, PEG, LEAST_FACT, balloonSizes, ROOFS, BALLOON, PULL, ASK_LEAST, RIM, askEms, blanketSizes, readySizes, GROUPS, tableWays, boardSizes, chartSizes, wallSizes, DIGIT, CLOSE, NUMBER_LEAST, roadPlan, dogBoxes, KERB, TUCK, FLYING, scaleToday, sizeSteps, sizesAcross, sizesDown, keysClear, wholePieces, STREET, ADVENTURES, INSIDE, PIECES, FRAME, FEET, KEY_LEAST, KEY_SMALL };
+  if (typeof module !== "undefined" && module.exports) module.exports = { pmWalkKeys, doneColor, doneSvg, litSvg, DONE, YOUNGER_BACK, handPlace, handPlaceIn, insideShape, LEAST_HAND, countSizes, pmPlaySizes, tagSizes, TAG, CAP_LEAST, splitSpaces, wakeSizes, wakeStep, wakeDigit, DASH_WINDOWS, dashBoard, dashKind, dashWindow, dashWords, dashSweater, movieSizes, movieOf, MOVIES, nounsOf, rowsOf, glued, fitting, breaks, STORY_ROWS, unbroken, lineSizes, pmBalloonSizes, pmLineSizes, pmSign, pmBack, pmRing, pmAgainSize, washersAt, PEG, LEAST_FACT, balloonSizes, ROOFS, BALLOON, PULL, ASK_LEAST, RIM, askEms, blanketSizes, readySizes, GROUPS, tableWays, boardSizes, chartSizes, wallSizes, DIGIT, CLOSE, NUMBER_LEAST, roadPlan, dogBoxes, KERB, TUCK, FLYING, scaleToday, sizeSteps, sizesAcross, sizesDown, keysClear, wholePieces, STREET, ADVENTURES, INSIDE, PIECES, FRAME, FEET, KEY_LEAST, KEY_SMALL };
   if (typeof window === "undefined") return;   // the tests read the sums above and stop here
 
   const G = window.GamesCore, ART = window.TTG_LOOK_ART, BODY = document.body, ROOT = document.documentElement;
@@ -4211,7 +4228,7 @@
     const drawn = ART.scenes[scene];
     if (!drawn) return null;
     return Object.assign(stand({ room: STREET, goal: drawn.ground.goal, light, scene, ground: drawn.ground, younger }), {
-      scene: drawn,
+      scene: younger ? ART.plainScene(drawn) : drawn,   // a younger walk's gate holds no name, on the street as at its end
       dogAt: DOG_AT,
       /** `right` is where the thing ends and `width` what the window shows, both in units. Leo himself always stays in view. */
       panFor(right, width) { return Math.max(0, Math.min(right + 12 - width, width * DOG_AT - 8)); },
@@ -6701,7 +6718,7 @@
 
   /** Takes off the page what a game that fills the window, or a page in the room, put on it to lay itself out. */
   function clearHeld() {
-    BODY.classList.remove("look-walk", "look-adventure", "look-inside", "look-phone", "look-wide", "look-scrolls", "look-flowers", "look-picture", "look-no-picture", "look-keys-clear", "look-timed", "look-tags-below", "look-learn", "look-onfloor", "look-no-leo", "look-balloons", "look-front", "look-two", "look-shuffle", "look-shuffle-beside", "look-washing", "look-named", "look-signside", "look-movies", "look-wake", "look-dash", "look-younger", "look-pm-cards", "look-add-beside", "look-pm-walk", "look-pm-signed");
+    BODY.classList.remove("look-walk", "look-adventure", "look-inside", "look-phone", "look-wide", "look-scrolls", "look-flowers", "look-picture", "look-no-picture", "look-keys-clear", "look-timed", "look-tags-below", "look-learn", "look-onfloor", "look-no-leo", "look-balloons", "look-front", "look-two", "look-shuffle", "look-shuffle-beside", "look-washing", "look-named", "look-signside", "look-movies", "look-wake", "look-dash", "look-younger", "look-pm-cards", "look-add-beside", "look-pm-walk", "look-pm-signed", "look-pull");
     for (const name of Array.from(BODY.style)) if (name.startsWith("--look-")) BODY.style.removeProperty(name);
   }
 
@@ -7261,10 +7278,11 @@
   }
   /**
    * The pictures of younger games, side by side, for a key whose `shows` names them: Balloons' balloons, and Cards' two
-   * cards, the look's own drawings of the older games (task 4.0's drawings). Hidden from readers: the key's name says it.
+   * cards, the look's own drawings of the older games (task 4.0's drawings), Tags' swing cap (task 7.2), and Pull together's rope
+   * with the team's marks (task 10.2, as round 1 drew it). Hidden from readers: the key's name says it.
    */
   function youngerPictures(ids) {
-    const art = { balloons: ART.balloons[0], cards: ART.goals.cards, tags: ART.cap("swing") };
+    const art = { balloons: ART.balloons[0], cards: ART.goals.cards, tags: ART.cap("swing"), pull: ART.pull };
     return span("look-pm-pics", ids.map((id) => art[id]).join(""), true);
   }
   const HOUSES_GIVE = [0.85, 0.7, 0.6];   // the houses' sizes, in the order they give way; never under 0.6 (task 4.0)
@@ -7517,6 +7535,137 @@
     };
   }
 
+  // ---------- Pull together, on the younger side (task 10.4 of plans/329-pm-look-and-games.md) ----------
+
+  /**
+   * Where everything is in a round of Pull together, for a window W by H px (task 10.4, as round 2 of task 10.0 drew it and the
+   * owner picked on 2026-12-10). One white sign holds the question and the adding line; the park's strip stands right under it,
+   * with the dogs, at most three dog heights tall; the keys are raised to just under the park. There are no blankets. The Team
+   * tag stands on the sign's bottom left corner, nearest the children's team. `lineEm` is how wide the widest question is in its
+   * own font size (lineWidth), `count` the keys (6, 11 or 4). The strip gives way first, to the least that keeps every dog
+   * as tall as the window leaves room for, and the dogs 0.54 of it so they stay whole when they lean back at the last pull; then the page is longer than the window and scrolls, with the keys whole.
+   * Returns { phone, wide, left, right, round, top, sign { x, y, w, h }, question, under, tag, strip { y, h }, keys { x, y, w, h, across, rows, key, gap, font }, pageH }.
+   */
+  function pullSizes({ W, H, safe, text, lineEm, count }) {
+    const phone = Math.min(W, H) < 600, wide = W > H, t = Math.min(text, phone ? 1.5 : 1.25);
+    const round = phone ? 46 : 58, edge = phone ? 14 : 28, left = Math.max(edge, safe.l + 4), right = Math.max(edge, safe.r + 4);
+    const top = safe.t + (phone ? (wide ? 10 : 4) : 12), gap = phone ? 8 : 12, lift = 5;
+    const tag = phone ? 48 : 56;
+    // The sign: as wide as the window less the round arrow's corner on a window that is wide, else the window's width.
+    const signW = Math.min(W - left - right, phone ? 480 : 640), signX = Math.round((W - signW) / 2);
+    const pad = phone ? 10 : 16, inner = signW - 2 * pad - 8;
+    const question = Math.floor(Math.max(24, Math.min((phone ? (wide ? 40 : 50) : Math.min(72, H * 0.09)) * Math.min(1, 0.7 + 0.3 * t), inner / lineEm)));
+    const under = Math.round(question * 0.6), signY = top + round + gap + (phone ? 0 : 4);
+    const signH = Math.ceil(question * 1.15 + under + 2 * pad + tag * 0.5);
+    // The strip's own room: the dogs are as tall as the width lets them be, and the strip three of them at most.
+    const dogs = G.pmPullPlan(W, 9999).dogH, stripY = signY + signH + 4;
+    // The keys: Play's own count and shape. 4 choices are 2 by 2; 6 or 11 number tiles are six across where each is at least 52 wide, else three.
+    const areaW = Math.min(W - left - right, phone ? 460 : 560);
+    const across = count === 4 ? 2 : (areaW - 5 * gap) / 6 >= 52 ? 6 : phone && count === 11 ? 4 : 3;
+    const rows = Math.ceil(count / across), keyW = (areaW - gap * (across - 1)) / across;
+    const key = Math.max(KEY_LEAST + 8, Math.min(phone ? 64 : 84, keyW)) * (text > 1.4 ? 1.1 : 1);
+    const keysH = rows * (key + lift) + (rows - 1) * gap, foot = Math.max(safe.b, phone ? 10 : 16) + 6;
+    const most = dogs / G.PM_PULL_SCENE.tallest, least = (phone ? 28 : 56) / G.PM_PULL_SCENE.tallest, room = H - stripY - gap - keysH - foot;
+    const stripH = Math.round(Math.max(least, Math.min(most, room)));   // the dogs shrink with a low window, to 28 (phone) or 56 (iPad) points tall
+    const keysY = stripY + stripH + gap, pageH = Math.max(H, Math.ceil(keysY + keysH + foot));
+    return {
+      phone, wide, left, right, round, top, question, under, tag, pageH,
+      sign: { x: signX, y: signY, w: signW, h: signH }, strip: { y: stripY, h: stripH },
+      keys: { x: Math.round((W - areaW) / 2), y: keysY, w: areaW, h: keysH, across, rows, key, keyW, gap, font: Math.min(phone ? 28 * Math.min(t, 1.25) : 38, key * 0.6) }
+    };
+  }
+
+  /**
+   * Pull together's page: the park behind the strip the dogs stand in, with no blankets, the one sign over it holding the
+   * question, the Team tag on its corner, and Play's own keys under the park (youngerKeys). app.js makes every part and plays the
+   * game (pmPullRound); this puts them where pullSizes says, as Play's look does for Play. The keys are never moved in the page's
+   * order, so focus and the reader's order stay as app.js made them.
+   *   arrange({ card, head, sign, strip, widget, facts })   once, before the first question; `sign` holds the Team tag, the
+   *                question and the adding line, `strip` is the scene's place, and `facts` the most any turn can ask
+   *   leave()   on the way out
+   * Returns also `strip` sizes through `look-strip`'s custom properties, which tugScene redraws to.
+   */
+  function pull(dog) {
+    let n = null, park = null, unpaint = null, drawn = "";
+    let pointed = null, tapped = false;   // the key the drawn hand is on (task 10.6), and whether its one tap is done
+    const watch = refitted(layOut);
+
+    /** Draw the hand in the key it points at, or take it away where the key has no room (the device was turned, or the text grown); a shown turn's key is then lit instead. */
+    function placeHand() {
+      if (!pointed) return;
+      const was = pointed.querySelector(".look-hand"), room = handRoom(pointed);
+      if (!room) {
+        if (was) was.remove();
+        if (n.grid.classList.contains("showing")) pointed.classList.add("right", "lit");
+        return;
+      }
+      const hand = drawnHand(room);
+      if (was) { moveHand(was, hand); return; }
+      if (tapped) hand.classList.add("look-hand-still");
+      hand.addEventListener("animationend", () => { tapped = true; hand.classList.add("look-hand-still"); });
+      pointed.append(hand);
+    }
+
+    function layOut() {
+      const W = window.innerWidth, H = window.innerHeight, safe = watch.safe(), text = textSize();
+      const fact = n.facts.reduce((a, b) => (String(b.a).length + String(b.b).length > String(a.a).length + String(a.b).length ? b : a));
+      const s = pullSizes({ W, H, safe, text, lineEm: lineWidth(n.card, n.question, fact), count: n.grid.children.length });
+      BODY.classList.toggle("look-phone", s.phone);
+      BODY.classList.toggle("look-wide", s.wide);
+      BODY.classList.toggle("look-scrolls", s.pageH > H);
+      put({
+        left: s.left, right: s.right, round: s.round, top: s.top, question: s.question, tag: s.tag, "page-h": s.pageH,
+        "sign-x": s.sign.x, "sign-y": s.sign.y, "sign-w": s.sign.w, "sign-h": s.sign.h, "strip-y": s.strip.y, "strip-h": s.strip.h, "strip-in": 0,
+        "keys-x": s.keys.x, "keys-y": s.keys.y, "keys-w": s.keys.w, "keys-h": s.keys.h, "key-font": s.keys.font
+      });
+      youngerKeys(n.grid, { across: s.keys.across, keyW: s.keys.keyW, keyH: s.keys.key, gap: s.keys.gap });
+      const key = [W, s.strip.h, s.phone, s.wide].join();
+      if (key !== drawn) { drawn = key; park.innerHTML = ART.park(W, s.strip.h, s.phone ? 0.66 : s.wide ? 1.2 : 1.15, []); }
+      placeHand();   // the hand follows its key, or goes where there is no room
+    }
+
+    return {
+      arrange({ card, head, sign, strip, widget, facts }) {
+        const [question, grid] = widget.nodes;
+        n = { card, head, sign, strip, question, grid, facts };
+        unpaint = paint("look-blankets", LIGHT);
+        BODY.classList.add("look-pull", "look-younger");
+        const back = head.querySelector(".pm-home-link");
+        back.classList.add("look-back");
+        back.setAttribute("aria-label", YOUNGER_BACK.round);
+        back.append(drawing("look-arrow", ART.back));
+        sign.classList.add("look-sign", "look-pull-sign");
+        sign.querySelector(".pm-team").classList.add("look-team");
+        strip.classList.add("look-strip");
+        park = drawing("look-park");
+        card.prepend(park);
+        for (const key of grid.querySelectorAll("button")) key.classList.add("look-press");
+        watch.start();
+        window.scrollTo({ top: 0, behavior: "instant" });
+      },
+      /** Put the drawn hand on `key`; false, and nothing drawn, where the key has no room for one (task 10.6). */
+      hand(key) {
+        if (!n || !handRoom(key)) return false;
+        pointed = key;
+        tapped = false;
+        placeHand();
+        return true;
+      },
+      noHand() {
+        if (pointed) for (const x of pointed.querySelectorAll(".look-hand")) x.remove();
+        pointed = null;
+      },
+      leave() {
+        watch.stop();
+        BODY.classList.remove("look-pull", "look-younger", "look-phone", "look-wide", "look-scrolls");
+        for (const name of Array.from(BODY.style)) if (name.startsWith("--look-")) BODY.style.removeProperty(name);
+        unpaint();
+        clearHeld();
+      },
+      sizes: pullSizes
+    };
+  }
+
   const younger = Object.freeze({ home: youngerHome, games: youngerGames, play, after: youngerAfter, walkEnd: youngerWalkEnd });
 
   /** A Fractions game's sticker for its key on the house's page (Issue #358): a drawing only, hidden from readers. */
@@ -7524,5 +7673,5 @@
     return span("home-sticker fr-sticker", ART.fracGames[id], true);
   }
 
-  window.TTG_LOOK = Object.freeze({ fracSticker, walk, spot, room: inside, learn, board, balloons, tags, clothesline, unbroken, home, titled, map, tables, younger, before, after, chart, wall, paper, movie, wake, dash, blankets, keepsPictureRow: (pad) => (now ? now.keepsPictureRow(pad) : null) });
+  window.TTG_LOOK = Object.freeze({ fracSticker, walk, spot, room: inside, learn, board, balloons, tags, clothesline, unbroken, home, titled, map, tables, younger, before, after, chart, wall, paper, movie, wake, dash, blankets, pull, keepsPictureRow: (pad) => (now ? now.keepsPictureRow(pad) : null) });
 })();

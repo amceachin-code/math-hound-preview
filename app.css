@@ -8,6 +8,10 @@
 @font-face { font-family: "Andika"; font-weight: 700; font-display: swap; src: url("fonts/andika-700.woff2") format("woff2"); }
 @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("fonts/atkinson-hyperlegible-400.woff2") format("woff2"); }
 @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("fonts/atkinson-hyperlegible-700.woff2") format("woff2"); }
+/* Atkinson's zero has a slash and Andika's has none, so a child read "10" two ways on one card. The zero alone (U+30) comes from
+   Andika in every sentence. These two must stay after the two above: where ranges overlap, the last rule wins. */
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("fonts/andika-400.woff2") format("woff2"); unicode-range: U+30; }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("fonts/andika-700.woff2") format("woff2"); unicode-range: U+30; }
 
 :root {
   --desk: #e7ecf2;
@@ -2158,6 +2162,10 @@ body.duo-run .topbar, body.duo-run .pilot-note { max-width: 1100px; }
 .tug-scene .tug-dog { transition: transform 0.3s ease-out; }
 .tug-scene .tug-rope-edge, .tug-scene .tug-rope, .tug-scene .tug-rope-light { transition: d 0.3s ease-out; }   /* where CSS d is (not Safari) */
 .tug-scene .tug-ribbon-at { transition: transform 0.3s ease-out; }
+/* Pull together's scene (task 10.4): no ribbon, and the coil's loops show one more for every four pulls. */
+.tug-scene.tug-pulls .tug-ribbon-at { display: none; }
+.tug-scene .tug-coil-loop { opacity: 0; }
+.tug-scene .tug-coil-loop.on { opacity: 1; }
 .tug-scene.tug-now, .tug-scene.tug-now * { transition: none !important; }   /* a redraw: everything at once */
 /* The win: the losing front dog steps into the puddle a beat after the last pull lands; the winners sit back. */
 .tug-scene.tug-win-blue .tug-dog.yellow.d0, .tug-scene.tug-win-yellow .tug-dog.blue.d0 { transition-delay: 0.3s; }
@@ -2637,6 +2645,13 @@ body.calm *, body.calm *::before, body.calm *::after { transition: none !importa
 /* The end of a round: a dot for each right answer in a frame of ten places, the missed facts, the ways on. */
 .pm-end { align-items: center; gap: 18px; }
 .pm-pic.pm-score { width: min(100%, 14rem); }
+/* Pull together's end (task 10.4): the team's two marks together over its two ten frames, which stand side by side on a window on its side, so the card is no taller than Play's. */
+/* The frames are given the card's whole width to share: left to size themselves, the pictures took a browser's 300 px each, sat off center on a window on its side, and at 200% ran off the screen. */
+.pm-team-score { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.pm-team-marks { display: flex; gap: 8px; }
+.pm-team-frames { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; width: 100%; }
+.pm-team-marks .duo-mark { font-size: 1.4rem; line-height: 1; }
+@media (orientation: landscape) { .pm-team-frames { flex-direction: row; gap: 24px; } .pm-team-frames .pm-score { flex: 0 1 14rem; min-width: 0; } }
 .pm-missed { justify-content: center; }
 .pm-missed .fact-chip { padding: 6px 14px; font-size: 1.4rem; background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 2px var(--line); }
 .btn.pm-up { width: 100%; min-height: 5rem; gap: 14px; font-family: var(--font-num); }
@@ -3647,8 +3662,13 @@ body.calm .paw-map .map-spot.nudge .paw-lock { animation: none; transform: rotat
 .fr-small { --end: 1.4rem; align-items: center; }
 .fr-dash { position: absolute; left: 6px; right: 6px; top: calc(50% - 1.5px); height: 3px; background: repeating-linear-gradient(90deg, #ffffff 0 12px, transparent 12px 22px); }
 .fr-part { position: absolute; top: 0; bottom: 0; left: calc(var(--i) / var(--b) * 100%); width: calc(100% / var(--b)); display: grid; place-items: center; }
-.fr-part.fr-counted { background: var(--yellow-soft); }
-.fr-count { font-family: var(--font-num); font-weight: 700; font-size: 1.05rem; line-height: 1; }
+/* A count shrinks to its part where Larger Text outgrows it. The last one stands beside the ring that marks its end, never under it,
+   so its part gives up the room the ring takes. Where parts are narrow (fr-crowded) there is no such room: the ring goes under the road. A count is taller than Same spot's thin road, so it is centered on it
+   (align-content): from the top, its foot ran into the road's dark edge. */
+.fr-part.fr-counted { align-content: center; background: var(--yellow-soft); container-type: inline-size; }
+.fr-count { font-family: var(--font-num); font-weight: 700; font-size: min(1.05rem, 115cqi); line-height: 1; }
+.fr-count.fr-wide { font-size: min(1.05rem, 84cqi); }
+.fr-street:not(.fr-crowded) .fr-last { padding-right: min(1.1rem, calc(100% / var(--b) * 0.55)); }
 .fr-tick { position: absolute; top: -0.7rem; bottom: -0.7rem; left: calc(var(--i) / var(--b) * 100%); width: 4px; margin-left: -2px; border-radius: 2px; background: var(--text); }
 .fr-label { position: absolute; top: calc(100% + 0.8rem); left: calc(var(--i) / var(--b) * 100%); transform: translateX(-50%); padding: 2px 5px; border-radius: 8px; background: rgba(255, 255, 255, 0.85); font-size: 0.9rem; }
 .fr-crowded .fr-label:not(.fr-keep) { visibility: hidden; }   /* where names would run together, only 0 and 1 show */
@@ -3657,15 +3677,28 @@ body.calm .paw-map .map-spot.nudge .paw-lock { animation: none; transform: rotat
 .fr-spot[aria-disabled="true"] { cursor: default; }
 .fr-dot { position: absolute; left: 50%; top: 50%; width: 1.4rem; height: 1.4rem; transform: translate(-50%, -50%); border: 3px solid var(--text); border-radius: 50%; background: var(--surface); }
 .fr-spot[aria-pressed="true"] .fr-dot { background: var(--accent); }
-.fr-ring { position: absolute; top: 50%; left: calc(var(--i) / var(--b) * 100%); width: 2.2rem; height: 2.2rem; transform: translate(-50%, -50%); border: 4px solid var(--text); border-radius: 50%; background: var(--accent); }
+.fr-ring { position: absolute; top: 50%; left: calc(var(--i) / var(--b) * 100%); width: min(2.2rem, calc(100% / var(--b) * 1.1)); aspect-ratio: 1; transform: translate(-50%, -50%); border: 4px solid var(--text); border-radius: 50%; background: var(--accent); }
+/* On a crowded street the names under the road are hidden but for 0 and 1, so the ring hangs there from the foot of its tick (0.7rem),
+   no wider than 1.3 parts: one part short of the park it must stay clear of the 1. At the park itself it goes round the 1, drawn over it. */
+.fr-crowded .fr-ring { top: calc(100% + 0.7rem); width: min(1.9rem, calc(100% / var(--b) * 1.3)); transform: translateX(-50%); }
+.fr-crowded .fr-ring.fr-at-end { width: 1.9rem; }
+.fr-street.fr-crowded .fr-label.fr-keep { z-index: 1; background: none; }
 .fr-marker { position: absolute; bottom: calc(100% - 4px); left: calc(var(--i, 0) / var(--b) * 100%); width: clamp(5rem, 16vw, 8rem); transform: translateX(-50%); pointer-events: none; }
 .fr-marker.fr-ball { width: 1.8rem; bottom: calc(100% + 1px); }
 .fr-small .fr-marker.fr-ball { width: 1.3rem; }
 .fr-marker.fr-at-home { transform: translateX(-22%); }
 .fr-marker.fr-at-park { transform: translateX(-78%); }
 .fr-marker svg, .fr-ballart svg { display: block; width: 100%; height: auto; }
-.fr-two { position: relative; display: grid; gap: 0.4rem; }
-.fr-two.fr-joined::after { content: ""; position: absolute; top: 2.5rem; bottom: 1.5rem; left: calc(var(--end, 1.4rem) + 0.25rem + (100% - 2 * var(--end, 1.4rem) - 0.5rem) * var(--x)); border-left: 4px dashed #b4471d; pointer-events: none; }
+/* Same spot's two streets. Leo stands on the top one, and the room over it grows with him (his drawing is 100 by 70),
+   so he never stands on the question's words. After a miss a dashed line joins the same spot on both: it runs behind the streets and
+   the names under them, so it never strikes through the two names it is there to compare. Its place is the tick's: the house (1.4rem, fr-small) and the gap
+   (0.25rem), the road's 2 px edge, and its share of the road between the edges, less half its own 4 px. */
+.fr-two { --leo: clamp(5rem, 16vw, 7rem); --leo-room: calc(var(--leo) * 0.7 - 1.95rem); position: relative; display: grid; gap: 0.4rem; }
+.fr-two .fr-leo { width: var(--leo); }
+.fr-two .fr-street:first-child .fr-road { margin-top: var(--leo-room); }
+.fr-two.fr-joined .fr-road { z-index: 1; }
+.fr-two.fr-joined .fr-label { background: var(--surface); }
+.fr-two.fr-joined::after { content: ""; position: absolute; top: calc(var(--leo-room) + 0.9rem); bottom: 3.7rem; left: calc(1.65rem + 2px + (100% - 3.3rem - 4px) * var(--x)); margin-left: -2px; border-left: 4px dashed #b4471d; pointer-events: none; }
 
 /* Share it: the dogs who share, and the treat cut in equal parts, some colored. */
 .fr-dogs { display: flex; justify-content: center; gap: 0.5rem; }

@@ -929,12 +929,12 @@
 
   /**
    * The moments that have shown the drawn hand on this device, as kept in the settings (pmHand): one id a game, and
-   * "play-miss", "balloons-miss" and "walk-miss" for the first miss of Play, of Balloons and of a walk, which can come rounds after its first
+   * "play-miss", "balloons-miss", "walk-miss" and "pull-miss" for the first miss of Play, of Balloons, of a walk and of Pull together, which can come rounds after its first
    * question. Tag Shuffle
    * has four moments, each its own mark (question 11): "tags" for the first question, "tags-find" for the first find, "tags-miss" for the lit
    * tag after the first wrong answer and "tags-lost" for the lit tag after the first lost find. Unknown ids are dropped.
    */
-  const PM_HAND_IDS = Object.freeze(["play", "play-miss", "balloons", "balloons-miss", "cards", "walk", "walk-miss", "tags", "tags-find", "tags-miss", "tags-lost", "pull"]);
+  const PM_HAND_IDS = Object.freeze(["play", "play-miss", "balloons", "balloons-miss", "cards", "walk", "walk-miss", "tags", "tags-find", "tags-miss", "tags-lost", "pull", "pull-miss"]);
   function pmHandList(raw) {
     return PM_HAND_IDS.filter((id) => Array.isArray(raw) && raw.includes(id));
   }
@@ -1785,6 +1785,7 @@
   //   #/pm/balloons   Balloons
   //   #/pm/cards      Cards
   //   #/pm/tags       Tag Shuffle for little kids, in the app's look alone (Issue #329, task 7.2)
+  //   #/pm/pull       Pull together, in the app's look alone (Issue #329, task 10.2)
   //   #/pm/grownups   Grown-ups
   //   #/pm/dog        Leo's map on this side (Issue #136)
   //   #/pm/dog/go     a walk; ?s=oak-street names the street
@@ -1808,7 +1809,8 @@
   // "/pm/games" is the Games key's page, in the app's own look alone (Issue #329, task 4.1); on the website it shows the
   // younger home, which has the games on it.
   // "/pm/tags" is Tag Shuffle for little kids, in the app's own look alone (task 7.2): the website and a 2.0 build send it to the younger home.
-  const PM_PATHS = Object.freeze([PM_HOME, PM_PLAY, "/pm/balloons", "/pm/cards", "/pm/grownups", "/pm/games", "/pm/tags", PM_DOG, PM_DOG_GO, PM_DOG_PLACE]);
+  // "/pm/pull" is Pull together, the same way (task 10.2).
+  const PM_PATHS = Object.freeze([PM_HOME, PM_PLAY, "/pm/balloons", "/pm/cards", "/pm/grownups", "/pm/games", "/pm/tags", "/pm/pull", PM_DOG, PM_DOG_GO, PM_DOG_PLACE]);
 
   /** A street a younger walk link may name: one of the 18 a place walks, each of which has a short recipe. Else null. */
   function pmLinkStreet(id) {
@@ -6171,8 +6173,18 @@
       missed.set(fact.key, fact);
       return Object.assign(base, { type: "miss", correct: false, pulled: false, rope, splash: false });
     }
+    /**
+     * The open turn's question was shown by the drawn hand (task 10.6, question 11): it is not an answer, so nothing is counted and the rope
+     * does not move. Its fact is booked to come back later in that child's questions, and the turn, still the same child's, is dealt another.
+     */
+    function shown() {
+      if (done() || !open || waiting) return null;
+      streams[open.side].missed(open.fact);
+      open.fact = streams[open.side].next();
+      return open;
+    }
     return {
-      ask, answer,
+      ask, answer, shown,
       get rope() { return rope; },
       get done() { return done(); },
       get waiting() { return waiting; },
@@ -6182,6 +6194,37 @@
       /** The facts anyone missed this round, once each, in table order. */
       missed: () => [...missed.values()].sort(compareFacts)
     };
+  }
+
+  /**
+   * What Pull together says as a turn opens (task 10.3 of Issue #329, "What VoiceOver hears"): one line, so nothing
+   * replaces part of it before it is said. The result of the turn before ("Right." after a right first tap; nothing
+   * after the tap on a lit answer, whose miss line was said already), then whose turn it is, then the question, then
+   * how far the rope has come, which the owner picked on 2026-12-10 to join the turn's line, not to be a line of its
+   * own: "Right. Now yellow. 5 plus 2. Rope 7 of 20." The first turn has pulled nothing, so it says no count:
+   * "Blue first. 3 plus 4." `turn` is pmPullRun's ask(); the rope's count is the turn number less one, since every turn pulls once.
+   */
+  function pmPullTurnSaid(turn, right) {
+    const who = turn.side === DUO_SIDES[0] ? "Blue" : "Yellow";
+    const rope = turn.n - 1;
+    return (right ? "Right. " : "") + (rope === 0 ? who + " first. " : "Now " + who.toLowerCase() + ". ") + pmQuestionSaid(turn.fact) +
+      (rope > 0 ? " Rope " + rope + " of " + PM_PULL_STEPS + "." : "");
+  }
+
+  /**
+   * The turn the drawn hand shows (task 10.6, question 11): the first turn's line with the tap, "Blue first. 3 plus 4. Tap 7." The hand is
+   * hidden from screen readers, so this line says what it shows.
+   */
+  function pmPullShownSaid(turn) {
+    return pmPullTurnSaid(turn, false) + " Tap " + turn.fact.answer + ".";
+  }
+
+  /**
+   * The end of a round of Pull together, said as one team (task 10.3): "Blue and yellow, 15 right." `right` is the team's
+   * first-try right answers, both children's together. Never a count each, so neither child is set against the other.
+   */
+  function pmPullEndSaid(right) {
+    return "Blue and yellow, " + right + " right.";
   }
 
   /**
@@ -6539,6 +6582,117 @@
     const last = pts[pts.length - 1];
     d += " L " + n2(last[0] + tail) + " " + n2(last[1] + hang);
     return { shift: at * plan.step, puddle: (D0 - lines) / (D0 - 1), dogs, rope: d, ribbon };
+  }
+
+  // ---------- Pull together's scene (task 10.4 of plans/329-pm-look-and-games.md) ----------
+  //
+  // The children's team (Leo and the friend, the front dog first) stays where it stands; the park's dogs (Scout and Daisy) are
+  // pulled toward the puddle, one step a pull, PM_PULL_STEPS steps in all, so the strip holds those steps once and the dogs
+  // can be as big as it lets them be. The front dog of the park's team stands PM_PULL_STEPS steps from the puddle's edge at the
+  // start and, on the 20th pull and no earlier, tips in at the edge. The rope the children pull in gathers in a coil behind
+  // their back dog (one loop for every PM_PULL_LOOP pulls). There is no ribbon, and the puddle stays at its largest.
+  const PM_PULL_LOOP = 4;
+  const PM_PULL_SCENE = Object.freeze({ tallest: 0.54, minStep: 0.18, overlap: 0.3, margin: 8, feet: 0.85, scarf: 0.36, coil: 0.5, puddle: 0.55 });
+
+  /**
+   * Where everything stands in a strip `w` by `h` CSS px, with the same parts as tugScenePlan's answer and these more: `pull`
+   * (the steps, PM_PULL_STEPS), `coil` { x, y, w, h, loops } (where the rope's loops lie, behind the children's back dog), and
+   * `reach` { blue, yellow }: how far each team's dogs stretch from the front mouth, in px. A pull is `step` px, at least
+   * `minStep` of a dog's height; the dogs are as tall as `tallest` of the strip lets them be.
+   */
+  function pmPullPlan(w, h, scene = {}) {
+    const S = Object.assign({}, PM_PULL_SCENE, scene), N = PM_PULL_STEPS;
+    const teams = { blue: tugTeam("blue", 0), yellow: tugTeam("yellow", 0) };
+    // A team laid with its front mouth at 0 for a dog `dogH` tall: [{ id, i, x, y, w, h, ... }] and how far it reaches.
+    const lay = (side, dogH, mouth, ground) => {
+      const sign = side === "blue" ? -1 : 1, facesRight = side === "blue";
+      let mouthX = mouth;
+      return teams[side].map((id, i) => {
+        const d = TUG_DOGS[id], k = dogH / d.box[1], dw = d.box[0] * k;
+        const flip = (d.faces === "right") !== facesRight;
+        const across = (u) => (flip ? dw - u * k : u * k);
+        const x = mouthX - across(d.mouth[0]), y = ground - d.hind[1] * k, c = d.collar;
+        const dog = {
+          id, side, i, symbol: d.symbol, x, y, w: dw, h: dogH, flip,
+          mouth: [mouthX, y + d.mouth[1] * k], pivot: [x + across(d.hind[0]), y + d.hind[1] * k],
+          scarf: tugScarfBox(id, x + across(c[0] + c[2] / 2), y, dogH)
+        };
+        mouthX += sign * dw * (1 - S.overlap);
+        return dog;
+      });
+    };
+    const reachOf = (side) => {
+      const dogs = lay(side, 1, 0, 0);
+      return side === "blue" ? -Math.min(...dogs.map((d) => d.x)) : Math.max(...dogs.map((d) => d.x + d.w));
+    };
+    const unitsB = reachOf("blue"), unitsY = reachOf("yellow");   // in dog heights
+    // The park's front dog's nose stands this far (in dog heights) before its mouth: the dog is over the puddle once its box is.
+    const lead = Math.max(0, -lay("yellow", 1, 0, 0)[0].x);
+    const room = w - 2 * S.margin, fixed = S.coil + unitsB + unitsY + 2 * S.puddle + lead;
+    const dogH = Math.min(h * S.tallest, room / (fixed + (N - 1) * S.minStep));
+    const step = (room - fixed * dogH) / (N - 1), rx = S.puddle * dogH, ground = Math.round(h * S.feet);
+    const mouthB = S.margin + (S.coil + unitsB) * dogH, cx = mouthB + rx, mouthY = cx + rx + (lead * dogH) + (N - 1) * step;
+    const pathH = Math.max(9, dogH * 0.24), pathY = ground - pathH * 0.35;
+    const path = { y: pathY, h: pathH, mid: pathY + pathH / 2, dots: Math.max(2, pathH * 0.18) };
+    const dogs = { blue: lay("blue", dogH, mouthB, ground), yellow: lay("yellow", dogH, mouthY, ground) };
+    const dust = {}, splash = {};
+    for (const side of DUO_SIDES) {
+      const out = side === "blue" ? -1 : 1, front = dogs[side][0];
+      dust[side] = [[0.05, 0, 0.13], [0.3, -0.06, 0.09], [0.5, 0.02, 0.07]].map(([along, dy, r]) => {
+        const pw = r * dogH * 2.4, ph = pw * 13 / 20, px = front.mouth[0] + out * (along + 0.05) * dogH;
+        return { x: px - pw / 2, y: ground + dy * dogH - ph * 11.5 / 13, w: pw, h: ph };
+      });
+      splash[side] = [[-0.6, -0.5, 0.07], [-0.32, -0.82, 0.06], [0, -0.95, 0.075], [0.32, -0.8, 0.06], [0.6, -0.48, 0.07], [-0.85, -0.15, 0.05], [0.85, -0.15, 0.05]].map(([along, up, r]) => {
+        const dh = r * dogH * 2.6, dw = dh * 12 / 17, sx = front.mouth[0] - out * dogH * 0.35 + along * dogH;
+        return { x: sx - dw / 2, y: ground + up * dogH, w: dw, h: dh };
+      });
+    }
+    const treeFoot = ground - dogH * 0.72, tree = Math.min(dogH * 0.62, (treeFoot - 2) * 32 / 44), ropeW = Math.max(4, dogH * 0.1);
+    const coilW = S.coil * dogH, coilLeft = S.margin;
+    return {
+      w, h, cx, step, dogH, ground, path, dogs, dust, splash, pull: N,
+      hill: "M0 " + n2(ground - dogH * 1.05) + " Q " + n2(w * 0.25) + " " + n2(ground - dogH * 1.3) + " " + n2(w * 0.5) + " " + n2(ground - dogH * 1.08) +
+        " T " + n2(w) + " " + n2(ground - dogH * 1.12) + " V " + h + " H 0 Z",
+      trees: [w * 0.07, w * 0.93 - tree].map((x) => ({ x, y: treeFoot - tree * 44 / 32, w: tree, h: tree * 44 / 32 })),
+      puddle: { cx, cy: path.mid, rx, ry: Math.max(6, pathH * 0.72), edge: Math.max(2, dogH * 0.035) },
+      rope: { w: ropeW, edge: ropeW + 3, light: Math.max(1, ropeW * 0.22), lift: ropeW * 0.22 },
+      ribbon: { w: dogH * 0.4, h: dogH * 0.72, knot: [dogH * 0.2, dogH * 0.18] },
+      coil: { x: coilLeft, y: ground - dogH * 0.2, w: coilW, h: dogH * 0.2, loops: Math.floor(N / PM_PULL_LOOP) },
+      reach: { blue: unitsB * dogH, yellow: unitsY * dogH }
+    };
+  }
+
+  /**
+   * The scene after `state.steps` pulls (0 to PM_PULL_STEPS; `state.phase` is "set" or, at the last pull, "win-blue"): the
+   * park's dogs are `dx` px along toward the puddle, and every dog dug in (tugLean), the front one of the park's team
+   * dropped into the puddle at the 20th pull. Returns { dx { blue, yellow }, dogs { blue, yellow: [{ deg, drop }] }, rope (a
+   * path's d, with the same commands at every pull), coil (loops showing, one for every PM_PULL_LOOP pulls), puddle: 1 }.
+   */
+  function pmPullPose(plan, state) {
+    const k = Math.max(0, Math.min(PM_PULL_STEPS, Math.round(Number(state.steps) || 0)));
+    const phase = k >= PM_PULL_STEPS ? "win-blue" : "set", dx = { blue: 0, yellow: -k * plan.step };
+    const dogs = {}, mouths = {};
+    for (const side of DUO_SIDES) {
+      mouths[side] = [];
+      dogs[side] = plan.dogs[side].map((d) => {
+        // Dug in at every pull (14), and at the 20th the children's team sits back a little (16) while the park's dogs stumble: the
+        // front one (-16) tips into the puddle, dropping a tenth of its height. Less than Tug of war's win, so no dog leaves the strip.
+        const lean = phase === "set" ? 14 : side === "blue" ? 16 : d.i === 0 ? -16 : -8, deg = side === "blue" ? -lean : lean;
+        const drop = phase !== "set" && side === "yellow" && d.i === 0 ? plan.dogH * 0.1 : 0;
+        const m = tugTurn(d.mouth, d.pivot, deg);
+        mouths[side].push([m[0] + dx[side], m[1] + drop]);
+        return { deg, drop };
+      });
+    }
+    const pts = mouths.blue.slice().reverse().concat(mouths.yellow), tail = plan.dogH * 0.45, hang = plan.dogH * 0.1;
+    let d = "M" + n2(pts[0][0] - tail) + " " + n2(pts[0][1] + hang);
+    pts.forEach((p, i) => {
+      const a = pts[i - 1] || p;
+      d += " Q " + n2((a[0] + p[0]) / 2) + " " + n2((a[1] + p[1]) / 2) + " " + n2(p[0]) + " " + n2(p[1]);
+    });
+    const last = pts[pts.length - 1];
+    d += " L " + n2(last[0] + tail) + " " + n2(last[1] + hang);
+    return { dx, dogs, rope: d, coil: Math.floor(k / PM_PULL_LOOP), puddle: 1 };
   }
 
   // ---------- Dog to the park ----------
@@ -11749,9 +11903,9 @@
     squaresHintTarget, squaresHintPress, squaresHinted,
     squaresBoxName, squaresBoxLook, squaresBoxClues, squaresLeft, squaresLine, squaresSummary, squaresSetupWords, squaresSessionWords,
     DUO_COUNT, DUO_NEXT_MS, DUO_BEAT_MS, DUO_GO_MS, duoRevealMs, DUO_SIDES, DUO_NAMES, DUO_TILE_TAG, duoKey, duoOther, duoRun, duoRecord, duoSummary, duoLine, duoSaveLine, duoSavedLine, duoEnd, untimedRightNotFast,
-    TUG_STEPS, TUG_CLOSE_EVERY, TUG_HELPERS_MAX, TUG_BIG_WIN, TUG_GO_MS, TUG_NEXT_MS, TUG_RIGHT_SHOW_MS, TUG_HELPERS, tugHelperName, tugHelpersOk, tugStream, tugStep, tugRun, tugHelpersNext, tugRecord, PM_PULL_TURNS, PM_PULL_STEPS, pmPullRun,
+    TUG_STEPS, TUG_CLOSE_EVERY, TUG_HELPERS_MAX, TUG_BIG_WIN, TUG_GO_MS, TUG_NEXT_MS, TUG_RIGHT_SHOW_MS, TUG_HELPERS, tugHelperName, tugHelpersOk, tugStream, tugStep, tugRun, tugHelpersNext, tugRecord, PM_PULL_TURNS, PM_PULL_STEPS, pmPullRun, pmPullTurnSaid, pmPullShownSaid, pmPullEndSaid,
     tugPullsLeft, tugRopeSaid, tugRopeLine, tugGrowSaid, tugNearSaid, tugCopySaid, tugLine, tugTablesLine, tugHelpersLine, tugHelperNote, tugEnd,
-    TUG_DOGS, TUG_TEAMS, TUG_SCENE, tugEdge, tugTeam, tugScarfBox, tugScenePlan, tugLean, tugTurn, tugScenePose, n2,
+    TUG_DOGS, TUG_TEAMS, TUG_SCENE, tugEdge, tugTeam, tugScarfBox, tugScenePlan, tugLean, tugTurn, tugScenePose, PM_PULL_LOOP, PM_PULL_SCENE, pmPullPlan, pmPullPose, n2,
     DOG_SIZES, DOG_KINDS, DOG_FINALES, DOG_FRIENDS, PARK_REGULARS, PARK_PIECES, DOG_STREETS, DOG_NAMES, DOG_COATS, DOG_COMEBACK_AFTER,
     HILL_STREETS, dogRideOffer, dogRideLine,
     BEACH_STREETS, SKY_STREETS, rideWords, dogSignLine, placeWord, dogWalkCount, dogWalkVerb, dogTopLine, dogPlace, placeOf, allStreets, placeStreets, placeFriends, placeOpen, placeFresh, placeCardLine, LOOK_PICK_LINE, lookMapLine, lookPlaceLine, lookSignLine, placeClosedSaid, placeForLine, placeSaid, spotTag, dogPageSaid,

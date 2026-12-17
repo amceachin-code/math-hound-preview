@@ -369,7 +369,7 @@
     house: "Fractions", houseNote: "Equal parts",
     check: "Check", next: "Next", done: "Done", partBack: "One part back", partOn: "One part on",
     fewerCuts: "Fewer cuts", moreCuts: "More cuts", showMe: "Show me", hideStreets: "Hide streets",
-    tapSpot: "Tap a spot on the street.", tapTreat: "Tap a treat.", fillAll: "Tap each one first.", colorFirst: "Color a part first.",
+    tapSpot: "Tap a spot on the street.", tapTreat: "Tap a treat.", fillAll: "Tap each one first.", colorFirst: "Color a part first.", cutFirst: "Cut the treat first.",
     least: "Least", most: "Most", level: "Level",
     // Grade 4. The three sides of Half way (each followed by a stacked 1/2), the words under its three signs, Put together's keys.
     lessThan: "Less than", sameAs: "Same as", moreThan: "More than", signLess: "less", signSame: "same", signMore: "more",
@@ -505,16 +505,19 @@
       return said(x.a, x.b) + " is " + RELATION[item.sides[0]] + " 1 half and " + said(y.a, y.b) + " is " + RELATION[item.sides[1]] + " 1 half. So " + benchSays(item);
     }
     if (item.kind === "build") {
+      // A miss redraws the treat as it should be, so the line says what was made ("You made"), not "That is": the picture beside it is the answer.
       const n = answer && answer.pieces;
-      if (n === item.b) return "That is " + said(item.b, item.b) + ", the whole treat. " + said(item.a, item.b) + " is " + item.a + " of the pieces.";
-      if (Number.isInteger(n) && n >= 1 && n < item.b) return "That is " + said(n, item.b) + ". " + piecesLine(item);
+      if (n === item.b) return "You made " + said(item.b, item.b) + ", the whole treat. " + said(item.a, item.b) + " is " + item.a + " of the pieces.";
+      if (Number.isInteger(n) && n >= 1 && n < item.b) return "You made " + said(n, item.b) + ". " + piecesLine(item);
       return piecesLine(item);
     }
     if (item.kind === "split") return "Cut " + said(item.a, item.b) + " into 2 or more pieces, a new way.";
     if (item.kind === "place") return said(item.a, item.b) + " is " + item.a + " of the " + item.b + " parts. Here it is.";
     if (item.kind === "parts") {
       if (item.task === "spot") return "The parts of your treat are not the same size. The one with the ring is fair.";
-      if (answer && answer.parts !== item.b) return item.b + " dogs share it, so it needs " + item.b + " equal parts.";
+      // The picture now shows the fair cut, so the child's own cut is named as what was made, never as what is there.
+      const why = item.b + " dogs share it, so it needs " + item.b + " equal parts.";
+      if (answer && answer.parts !== item.b) return answer.parts > 1 ? "You made " + partsLine(answer.parts) + ". " + why : why;
       return said(item.a, item.b) + " is " + item.a + " of the " + item.b + " equal parts.";
     }
     if (item.kind === "order") {
@@ -730,7 +733,7 @@
       return [askLine(item), rightLine(item), missLine(item, {}), again, ...item.found.map((f) => wayLine(f, item.b))];
     }
     const lines = [askLine(item, undefined, dog), rightLine(item, dog), missLine(item, { parts: 0 }), missLine(item, { parts: item.b })];
-    if (item.kind === "parts" && item.task === "build") lines.push(askLine(item, "cut", dog), askLine(item, "color", dog));
+    if (item.kind === "parts" && item.task === "build") lines.push(askLine(item, "cut", dog), askLine(item, "color", dog), missLine(item, { parts: item.b + 1 }));
     return lines;
   }
 

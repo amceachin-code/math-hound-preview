@@ -411,7 +411,7 @@
    * tests/plus-minus-home.test.js holds the two together. Since step 11 every address the side has is built, so
    * the home draws them all; the list stays for the next address the side gains (the plan's "Next" steps).
    */
-  const PM_BUILT = ["/pm/play", "/pm/balloons", "/pm/cards", "/pm/grownups", "/pm/games", "/pm/tags", "/pm/dog", "/pm/dog/go", "/pm/dog/place"];
+  const PM_BUILT = ["/pm/play", "/pm/balloons", "/pm/cards", "/pm/grownups", "/pm/games", "/pm/tags", "/pm/pull", "/pm/dog", "/pm/dog/go", "/pm/dog/place"];
   /**
    * Remember the level picked: 5, 10, or 20, written as `pmLevel` only when it is not 5 (the core's settings). Only
    * a tap calls this, never a link: on a level's tile on the younger home, or on the next level's tile at the end
@@ -661,6 +661,8 @@
       if (path === "/pm/games") return pmGamesScreen(level);
       // Tag Shuffle for little kids is the app's look alone (task 7.2 of plans/329-pm-look-and-games.md), as the Games page is.
       if (path === "/pm/tags") return pmTagsScreen(level);
+      // Pull together is too (task 10.2).
+      if (path === "/pm/pull") return pmPullScreen(level);
       // Leo's walks on this side (Issue #136): the map, a walk (handed the street its link names, or none: the go
       // button's next walk), and a later place's map (handed the place its link names).
       if (path === "/pm/dog") return pmDogMapScreen(level);
@@ -2212,9 +2214,9 @@
   }
 
   /**
-   * The Games key's own page, in the app's look alone (question 13 B): the games open at the level on show, Balloons and
-   * Cards, each a key with its picture and its word; the round arrow goes back to the younger home. At a level where they
-   * are not open yet it is the younger home, as Balloons and Cards each are by themselves. On the website, whose home has
+   * The Games key's own page, in the app's look alone (question 13 B): the games open at the level on show, Balloons,
+   * Cards, Tags (task 7.2), and Tug (Pull together, task 10.2), each a key with its picture and its word; the round arrow
+   * goes back to the younger home. At a level where they are not open yet it is the younger home, as Balloons and Cards each are by themselves. On the website, whose home has
    * the games on it, the address becomes the younger home's (in place: nothing is stored) and is routed again.
    */
   function pmGamesScreen(level) {
@@ -2227,7 +2229,7 @@
     const game = (id, path, name) => ({ id, link: link(name, "", G.pmLinkTo(path, at)), name, lines: [], next: false, arrow: false, picture: null, off: false, shows: [id] });
     showLookPage(LOOK.younger.games({
       heading: el("h1", "", G.PM_GAMES_WORD), back: link(PM_NAME, "", G.pmLinkTo("/pm", at)), road: SCENES.street.path,
-      keys: [game("balloons", "/pm/balloons", "Balloons"), game("cards", "/pm/cards", "Cards"), game("tags", "/pm/tags", "Tags")]
+      keys: [game("balloons", "/pm/balloons", "Balloons"), game("cards", "/pm/cards", "Cards"), game("tags", "/pm/tags", "Tags"), game("pull", "/pm/pull", "Tug")]
     }));
   }
 
@@ -2601,6 +2603,151 @@
     }
   }
 
+  /**
+   * Pull together (#/pm/pull), in the app's look alone (task 10.2 of plans/329-pm-look-and-games.md), written as Tag
+   * Shuffle's address is. On the website, whose home has no such game, and in a 2.0 build, the address becomes the younger
+   * home, in place (nothing is stored) and routed again. In the look it is the round (pmPullRound, task 10.3).
+   */
+  function pmPullScreen(level) {
+    if (!LOOK) {
+      const at = level === G.pmLevelFor(loadSettings(), null) ? {} : { level };
+      history.replaceState(null, "", location.pathname + location.search + G.pmLinkTo("/pm", at));
+      return route();
+    }
+    return pmPullRound(level);
+  }
+
+  /** How long the 20th pull stays on the screen before the end: the front dog's drop (0.3 s after the pull, 0.3 s long) and the splash (0.6 s) are seen whole. */
+  const PM_PULL_SPLASH_MS = 1600;
+
+  /**
+   * A round of Pull together (task 10.3 of plans/329-pm-look-and-games.md, question 2's defaults): two children on one
+   * team, Blue (★) and Yellow (●), take turns on one set of keys, ten questions each, and every turn pulls the rope one
+   * step, so the 20th pull takes the park's dogs into the puddle. The rules are the core's (GamesCore.pmPullRun); each
+   * child's questions are dealt from the level's pool (GamesCore.pmPool) by a stream of its own, which brings a miss back
+   * later in that child's own questions.
+   *   The keys    Play's own (pmAnswerWidget: the level's number tiles at 5 and 10, four choices at 20), the same set for
+   *               both children. Focus is the widget's: it stays in the Answers group as the turn passes, and after a
+   *               miss it moves to the lit answer once the miss line has had its time. Nothing here moves focus.
+   *   A turn      one line, through the widget (GamesCore.pmPullTurnSaid): the turn before's result, whose turn, the
+   *               question, and the rope's count, "Right. Now yellow. 5 plus 2. Rope 7 of 20." The Team tag on the sign
+   *               shows the same child's mark (duoMark: hidden from a reader, whom the line tells).
+   *   A miss      Play's: the answer lights and waits, with no timer, and the miss line is said. The turn line comes only
+   *               after the lit answer is tapped, so it never replaces the miss line.
+   *   The rope    one step after every turn, right or missed, once that turn's answer tap is done (the right tap, or the
+   *               tap on the lit answer), never while a child thinks. In the look it is the park's dogs coming a step nearer
+   *               the puddle (tugScene, with its pull option; G.pmPullPlan), and the 20th pull tips the front one in.
+   *   The hand    the look's drawn hand (task 10.6, question 11) shows the first child's first turn ever played here, and the first miss
+   *               ever, each once on this device. The shown turn saves nothing, pulls nothing, and its fact comes back later.
+   *   Saved       nothing (question 2a's default, "nobody"): no fact record, no place on Play's path, no session, and so
+   *               nothing toward Leo's level. Nothing can tell which child tapped, so a grown-up's or an older sibling's
+   *               right answers would be kept as the child's. updateProgress is never called here.
+   *   The end     after the 20th pull: one team line, "Blue and yellow, 15 right." (the heading, which takes focus), two
+   *               ten frames of the team's first-try right answers together, and Play again and the way back. No count
+   *               each, no missed facts, no level-up card (nothing was earned here).
+   */
+  function pmPullRound(level) {
+    const ways = pmRoundWays("/pm/pull", level);
+    const progress = loadProgress();
+    if (!pmOffered(level, progress)) { location.replace(ways.homeAt); return; }   // not yet: Play's first round comes first (replaced, so Back skips this address)
+    const pool = G.pmPool(level, progress);
+    const rng = G.mulberry32(Date.now() & 0x7fffffff);
+    const run = G.pmPullRun({ blue: pool, yellow: pool }, rng);
+    let turn = null, timer = null;
+    const widget = pmAnswerWidget(level, onAnswer, rng);
+    // The answer's place is as wide as the level's top number, so it never changes size between questions (as in Play).
+    widget.nodes[0].style.setProperty("--answer-digits", String(G.digitCount(level)));
+    const top = pmRoundHead(ways.homeAt, "Rope");
+    // The Team tag: the mark of the child whose turn it is, on the sign's edge. A shape only, hidden from a reader.
+    const tag = el("span", "pm-team");   // the look gives it the disc (look-team)
+    // Under the question: after a missed take-away, its adding fact ("7 − 3 = 4", then "4 + 3 = 7"), as in Play.
+    const under = el("p", "feedback pm-under");
+    // One sign holds the tag, the question and that line; the park's strip stands under it and the keys under the strip (task 10.4).
+    const sign = el("div", "pm-pull-sign");
+    sign.append(tag, widget.nodes[0], under);
+    const strip = el("div", "tug-strip pm-pull-strip");
+    const card = el("div", "card quiz pm-quiz pm-pull");
+    card.append(top.head, sign, strip, ...widget.nodes.slice(1));
+    show(el("h1", "sr-only", "Tug"), card);
+    // The scene is the look's Tug of war with its pull option: the children's team stays and the park's dogs are pulled in.
+    const dog = pmLookDog();
+    const scene = tugScene(strip, dog.coat, { pull: true });
+    const look = LOOK.pull(dog);
+    cleanup = () => { widget.destroy(); clearTimeout(timer); scene.stop(); look.leave(); };
+    look.arrange({ card, head: top.head, sign, strip, widget, facts: pool });
+    top.set(0, G.PM_PULL_STEPS);
+    scene.show({ phase: "set", steps: 0, turn: "blue" }, true);
+    next(false);
+    /** The rope after `k` pulls: the park's dogs come a step nearer, and at the 20th the front one tips into the puddle. */
+    function pulled(k) {
+      top.set(k, G.PM_PULL_STEPS);
+      if (k >= G.PM_PULL_STEPS) scene.win("blue", { steps: k }); else scene.pull("blue", { steps: k });
+    }
+
+    /** The next turn, or the end once the rope has reached the puddle's edge. `right`: the turn before was a right first tap. */
+    function next(right) {
+      under.replaceChildren();
+      look.noHand();
+      turn = run.ask();
+      if (!turn) return finish();
+      tag.replaceChildren(duoMark(turn.side));
+      card.dataset.turn = turn.side;
+      scene.show({ turn: turn.side }, false);
+      // Every question holds a pointer press back for its half second (PM_SETTLE_EVERY, as in Play): the keys are where they were, and
+      // the turn has passed to the other child.
+      // The look shows the first child a drawn hand once (task 10.6, question 11): the first turn ever played here, where the right key
+      // has room for it. Without room the turn is an ordinary one, and a later round tries again. The second child never gets one.
+      const hand = turn.n === 1 && !drawnHandSeen("pull") ? look.hand : null;
+      if (widget.ask(turn.fact, "", { said: G.pmPullTurnSaid(turn, right), shownSaid: G.pmPullShownSaid(turn), settleMs: PM_SETTLE_MS, hand })) showFirst();
+    }
+
+    /**
+     * The shown turn: its tap is not an answer, so nothing is counted, the rope stays, and nothing is saved. Its fact comes back later in
+     * that child's questions (run.shown), and the turn is dealt a fresh question, still the first child's.
+     */
+    function showFirst() {
+      markDrawnHand("pull");
+      widget.show(() => {
+        look.noHand();
+        run.shown();
+        timer = setTimeout(() => next(false), 500);
+      });
+    }
+
+    /** A first tap on the keys: the core judges it. Right pulls at once; a miss lights the answer and waits for its tap. */
+    function onAnswer(given) {
+      const tapped = run.answer(given);
+      widget.mark(tapped.correct === true);
+      if (tapped.type === "right") {
+        pulled(tapped.rope);   // the turn's answer tap is done: the rope pulls its step
+        // "Right." is said with the next turn's line, so nothing cuts it off. After the 20th pull there is none: it is said now,
+        // and the end's heading follows half a second later, as at the end of Play.
+        if (tapped.splash) announce("Right.");
+        timer = setTimeout(() => next(true), tapped.splash ? PM_PULL_SPLASH_MS : 500);
+        return;
+      }
+      const adding = G.pmAddingFact(turn.fact);
+      if (adding) under.replaceChildren(factNode(adding, true, "num"));
+      const said = G.pmMissSaid(turn.fact, true);
+      announce(said);
+      widget.wait(said, () => {
+        // The tap on the lit answer ends the turn: it is not an answer, and the rope pulls its step now.
+        const lit = run.answer(turn.fact.answer);
+        pulled(lit.rope);
+        timer = setTimeout(() => next(false), lit.splash ? PM_PULL_SPLASH_MS : 500);
+      });
+      // And on the first miss ever here, the hand points at the lit key (task 10.6), once, where the key has room for it.
+      if (!drawnHandSeen("pull-miss") && look.hand(widget.answerKey())) markDrawnHand("pull-miss");
+    }
+
+    /** The end: the team's first-try right answers together, never a count each. Nothing is saved. */
+    function finish() {
+      const ticks = run.ticks();
+      const right = G.DUO_SIDES.reduce((sum, side) => sum + ticks[side], 0);
+      pmRoundEnd({ asked: G.PM_PULL_STEPS, correct: right, avgMs: null, missed: [], slowest: [] }, ways.againAt, ways.homeAt, null, null, { heading: G.pmPullEndSaid(right) });
+    }
+  }
+
   // ---------- The younger side: Play ----------
   //
   // (plans/younger-plus-and-minus.md, "What the child sees" and "How a round is dealt", step 7.) Ten questions from
@@ -2872,6 +3019,9 @@
        * soon (settleGuard). `opts.values`: the four answers, when the screen's round has dealt them (Balloons).
        * `opts.right`: the answer before was right, so the line starts "Right." (G.pmQuestionSaid, task 2.2 of
        * Issue #329). Play and Balloons say it that way; the walk hands its own move line as `before` instead.
+       * `opts.said`: the whole line, where the screen makes its own (Pull together, whose turn line also names whose
+       * turn it is and how far the rope has come, after the question: G.pmPullTurnSaid). `before` and `right` are then not read.
+       * `opts.shownSaid`: the same for a question the drawn hand shows (G.pmPullShownSaid).
        */
       ask(f, before, opts = {}) {
         clearTimeout(focusTimer);
@@ -2893,7 +3043,7 @@
         // `opts.hand` puts the drawn hand on the right key and says whether it had room (task 5.4): only then is the line
         // the shown question's, which says what to tap.
         const shown = !!opts.hand && opts.hand(buttons.find((b) => valueOf(b) === f.answer));
-        announce((before || "") + (shown ? G.pmShownSaid(f) : G.pmQuestionSaid(f, opts.right === true)));
+        announce(shown && opts.shownSaid ? opts.shownSaid : opts.said && !shown ? opts.said : (before || "") + (shown ? G.pmShownSaid(f) : G.pmQuestionSaid(f, opts.right === true)));
         // Focus stays in the answers when it was there: on the first of four choices, or on the tile it was on
         // (the one tile Tab stops at), since a tile is the same number in the same place for every question.
         focusForQuestion(buttons.find((b) => b.tabIndex === 0), [grid]);
@@ -3162,14 +3312,19 @@
    * The end is drawn where the answers were, under the finger that gave the last one, so for its first second no
    * pointer press on it is taken (pmHoldTaps, PM_END_SETTLE_MS): a second tap on the last answer does not start a
    * new round, go home, or move her up a level before she has seen her dots.
+   *   A team      `team`, for Pull together (task 10.3): { heading }, the team's line, which is the heading. The dots are
+   *               ten to a frame, a frame under the other, and no level-up card is shown, since the round saved nothing.
    */
-  function pmRoundEnd(summary, againAt, homeAt, up, review) {
+  function pmRoundEnd(summary, againAt, homeAt, up, review, team) {
     teardown();
     const card = pmHoldTaps(el("div", "card pm-end"), PM_END_SETTLE_MS);
-    // Leo's card on this side, first after the heading, when this round brought him a level (Issue #136).
-    const grew = pmLevelUpCard();
+    // Leo's card on this side, first after the heading, when this round brought him a level (Issue #136). Never after Pull
+    // together: it saved nothing, so a level-up waiting from another game would look earned there.
+    const grew = team ? null : pmLevelUpCard();
     if (grew && !LOOK) card.append(grew.node);   // the app's look draws it over the card (LOOK.younger.after)
-    card.append(pmFrames([pmRow(summary.correct).concat(pmRow(summary.asked - summary.correct, "empty"))], "pm-score"));
+    const dots = pmRow(summary.correct).concat(pmRow(summary.asked - summary.correct, "empty"));
+    // Pull together's 20 places stand as two ten frames, one under the other (task 10.3); every other round's is one frame.
+    card.append(team ? pmTeamFrames(dots) : pmFrames([dots], "pm-score"));
     // A round of Balloons hands its rows (`review`): a balloon for every answer, with no words drawn (Issue #234),
     // in place of the missed facts, which the review already holds. Play's end is as it was.
     if (review) card.append(...answerReviewNodes(review, false));
@@ -3192,7 +3347,7 @@
     }
     card.append(pmWaysOn(againAt, homeAt));
     focusNextScreen = true;   // the round is over: move to the end's heading
-    const heading = el("h1", "sr-only", summary.correct + " of " + summary.asked + " right");
+    const heading = el("h1", "sr-only", team ? team.heading : summary.correct + " of " + summary.asked + " right");
     if (!LOOK) show(heading, card);
     else {
       const dog = pmLookDog();
@@ -3203,6 +3358,25 @@
       cleanup = page.leave;
     }
     if (grew) announce(grew.said);
+  }
+
+  /**
+   * Pull together's end (task 10.4): its 20 places as two ten frames, with the team's two marks (★ ●) side by side over both, so
+   * they read as one team's. Never a mark over each frame: the dots are both children's right answers together, filled from the
+   * first place on, so a frame of its own under ★ read as Blue's score, and Blue's was always the fuller one. The frames stand one
+   * under the other, and side by side on a window on its side (app.css). The marks are drawings, hidden from a reader: the heading
+   * says the team's line.
+   */
+  function pmTeamFrames(dots) {
+    const team = el("div", "pm-team-score"), marks = el("div", "pm-team-marks"), frames = el("div", "pm-team-frames");
+    for (const side of ["blue", "yellow"]) {
+      const mark = duoMark(side);
+      mark.classList.add("look-team", side);
+      marks.append(mark);
+    }
+    frames.append(pmFrames([dots.slice(0, 10)], "pm-score"), pmFrames([dots.slice(10)], "pm-score"));
+    team.append(marks, frames);
+    return team;
   }
 
   /**
@@ -3781,8 +3955,8 @@
     for (const text of [
       "The bar is how many of a set's facts the child knows now. A fact is known after three right answers in a row. One miss takes it off the bar until it has three in a row again.",
       "A set is done once Play has come to it and four in five of its facts are known at one time. It stays done: Play does not go back to it, and asks its missed facts again in later rounds. So a set that is done can have a bar that is not full, and a set Play has not come to yet is not marked done, however full its bar.",
-      LOOK ? "Walk and Games come onto the child's home at a level once Play has asked that level's first facts. Games holds Balloons, Cards, and Tags." : "Balloons, Cards, and Walk come onto the child's home at a level once Play has asked that level's first facts.",
-      "For " + PM_NAME + ", what is kept " + kept + ": for each fact, how often it was asked, how often it was right, the run of right answers, and when it was last asked; how many sets of each level are done; the latest rounds (which game, the level, the set when the game is Play, the street when it is a walk, how many were asked, how many were right, and when); for the dog on this side, which facts have ever been known, which streets were walked here, and the highest of its four names reached here and shown on a card; and one setting: the level picked. A pair found in Cards counts as asked and right. No answer is timed, so no speed is kept." + (LOOK ? " Also kept: which games have shown the drawn hand once, and for Play, Balloons, a walk and Tag Shuffle whether at a question, a miss, a find, or a lost find." + " Finding the tag after the shuffle is not kept; only the answer tap counts." : "")
+      LOOK ? "Walk and Games come onto the child's home at a level once Play has asked that level's first facts. Games holds Balloons, Cards, Tags, and Tug." : "Balloons, Cards, and Walk come onto the child's home at a level once Play has asked that level's first facts.",
+      "For " + PM_NAME + ", what is kept " + kept + ": for each fact, how often it was asked, how often it was right, the run of right answers, and when it was last asked; how many sets of each level are done; the latest rounds (which game, the level, the set when the game is Play, the street when it is a walk, how many were asked, how many were right, and when); for the dog on this side, which facts have ever been known, which streets were walked here, and the highest of its four names reached here and shown on a card; and one setting: the level picked. A pair found in Cards counts as asked and right. No answer is timed, so no speed is kept." + (LOOK ? " Also kept: which games have shown the drawn hand once, and for Play, Balloons, a walk, Tag Shuffle and Tug whether at a question, a miss, a find, or a lost find." + " Finding the tag after the shuffle is not kept; only the answer tap counts. Pull together keeps nothing." : "")
     ]) lines.append(el("li", "", text));
     const clear = el("p", "", "Clear progress is on the chart screen, on the Times tables side. It clears everything kept " + kept + ", both sides at once: " + PM_NAME + ", Times tables and Division, the dog's walks, the diplomas, and the settings. After a clear the app opens on the home screen, as it does every time. To come back here from the chart: " + (LOOK ? "Back." : HOME_WORD + ", then " + PM_NAME + ", then Grown-ups."));
     card.append(lines, clear, link("The chart screen", LOOK ? "pm-gu-chart look-press" : "pm-gu-chart", "#/chart"), ...(LOOK ? [] : [pmHomeLink(homeAt, "quiet")]));
@@ -7471,10 +7645,14 @@
         if (stands) { stands.style.setProperty("--i", i); stands.classList.toggle("fr-at-home", i === 0); stands.classList.toggle("fr-at-park", i === b); }
         spots.forEach((spot, k) => { if (spot) spot.setAttribute("aria-pressed", String(k === i)); });
       },
-      /** A miss: the right tick ringed and the parts up to it counted aloud on the road (1, 2, 3 of 4). */
+      /** A miss: the right tick ringed and the parts up to it counted aloud on the road (1, 2, 3 of 4), the last beside the ring (fr-last) or, on a crowded street, over it. */
       light(at) {
-        parts.forEach((part, i) => { if (i < at) { part.classList.add("fr-counted"); part.append(el("span", "fr-count", String(i + 1))); } });
-        const ring = el("span", "fr-ring");
+        parts.slice(0, at).forEach((part, i) => {
+          part.classList.add("fr-counted");
+          part.classList.toggle("fr-last", i === at - 1);
+          part.append(el("span", "fr-count" + (i > 8 ? " fr-wide" : ""), String(i + 1)));   // two digits need more of the part
+        });
+        const ring = el("span", "fr-ring" + (at === b ? " fr-at-end" : ""));
         ring.style.setProperty("--i", at);
         road.append(ring);
       },
@@ -7635,7 +7813,9 @@
 
     function pressCheck() {
       if (phase !== "ask") return;
-      if (stage.advance && stage.advance()) { sync(); return; }   // a step before the answer (Share it's cut, then color)
+      // A step before the answer (Share it's cut, then color). The focus stays on this key, so the new question is said, and what was
+      // missing in the last step ("Cut the treat first.") goes: it is not missing now.
+      if (stage.advance && stage.advance()) { sync(); line.textContent = ""; announce(stage.ask()); return; }
       const gap = stage.missing();
       if (gap) return say(gap);
       const result = FR.check(item, stage.answer());
@@ -7794,13 +7974,15 @@
         ask: () => FR.askLine(item, step, dog),
         checkLabel: () => (step === "cut" ? W.done : W.check),
         // The cut step ends with Done, which is the key that answers in the color step, so there is only one key to look for.
-        advance() { if (step !== "cut") return false; step = "color"; draw(); return true; },
-        missing: () => (step === "color" && shaded.size === 0 ? W.colorFirst : ""),
+        // Only a fair cut goes on to the color: "Color 1 half" of a treat cut in 3 cannot be done. A wrong cut is the answer itself,
+        // a miss, so Done is checked there and then (pressCheck).
+        advance() { if (step !== "cut" || parts !== item.b) return false; step = "color"; draw(); return true; },
+        missing: () => (step === "cut" ? (parts < 2 ? W.cutFirst : "") : shaded.size === 0 ? W.colorFirst : ""),
         answer: () => ({ parts, shaded: [...shaded] }),
         reveal(result) {
           locked = true;
-          // A miss shows the treat as it should have been: cut into b equal parts and a of them colored.
-          if (!result.right) draw({ parts: item.b, shaded: Array.from({ length: item.a }, (_, i) => i) }); else draw();
+          // A miss shows the treat as it should have been: cut into b equal parts and, where the color was asked, a of them colored.
+          if (!result.right) draw({ parts: item.b, shaded: step === "cut" ? [] : Array.from({ length: item.a }, (_, i) => i) }); else draw();
         },
         destroy() { if (observer) observer.disconnect(); }
       };
@@ -11119,6 +11301,23 @@
     const ripple = make("ellipse", { cx: pu.cx, cy: pu.cy, rx: pu.rx, ry: pu.ry * 0.8, "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, "tug-ripple");
     for (const n of [puddle, ripple]) n.style.transformOrigin = pu.cx + "px " + pu.cy + "px";
     parts.push(make("line", { x1: 0, y1: pa.mid, x2: plan.w, y2: pa.mid, "stroke-width": pa.dots, "stroke-dasharray": "0.1 " + plan.step, "stroke-linecap": "round" }, "tug-dots"), puddle, ripple);
+    // Pull together's coil (task 10.4): the rope the children pull in lies in loose loops on the grass behind their back dog, one
+    // more loop for every G.PM_PULL_LOOP pulls (pose shows them). They are scenery and say nothing.
+    let coil = null;
+    if (plan.pull) {
+      coil = [];
+      const c = plan.coil, ropeW = plan.rope.w;
+      for (let j = 0; j < c.loops; j++) {
+        const loop = make("g", {}, "tug-coil-loop l" + j);
+        const rx = c.w * (0.5 - 0.04 * j), ry = Math.max(3, plan.dogH * 0.075), cy = c.y + c.h * 0.5 - j * ropeW * 0.9, cx = c.x + c.w / 2 + (j % 2 ? 1 : -1) * c.w * 0.05;
+        loop.append(
+          make("ellipse", { cx, cy, rx, ry, fill: "none", "stroke-width": ropeW + 3 }, "tug-rope-edge"),
+          make("ellipse", { cx, cy, rx, ry, fill: "none", "stroke-width": ropeW }, "tug-rope"),
+          make("ellipse", { cx, cy: cy - plan.rope.lift, rx, ry, fill: "none", "stroke-width": plan.rope.light }, "tug-rope-light"));
+        coil.push(loop);
+        parts.push(loop);
+      }
+    }
     const pull = make("g", {}, "tug-pull");
     parts.push(pull);
     const rope = [["tug-rope-edge", plan.rope.edge], ["tug-rope", plan.rope.w], ["tug-rope-light", plan.rope.light]].map(([cls, width]) =>
@@ -11128,11 +11327,28 @@
     const dogs = { blue: [], yellow: [] };
     for (const side of G.DUO_SIDES) for (const d of plan.dogs[side]) {
       const lean = make("g", {}, "tug-dog " + side + " d" + d.i), heave = make("g", {}, "tug-heave");
-      heave.append(tugDogArt(d), make("use", { href: "#dg-tug-scarf-" + side, x: d.scarf.x, y: d.scarf.y, width: d.scarf.w, height: d.scarf.h }, "tug-scarf"));
+      // Pull together's team scarves (task 10.4): the children's front dog wears blue with ★, the friend yellow with ●, the park's dogs none.
+      const scarf = plan.pull ? (side === "blue" ? (d.i === 0 ? "blue" : "yellow") : null) : side;
+      heave.append(tugDogArt(d));
+      if (scarf) heave.append(make("use", { href: "#dg-tug-scarf-" + scarf, x: d.scarf.x, y: d.scarf.y, width: d.scarf.w, height: d.scarf.h }, "tug-scarf"));
       lean.append(heave);
       lean.style.transformOrigin = heave.style.transformOrigin = d.pivot[0] + "px " + d.pivot[1] + "px";
       dogs[side].push(lean);
       pull.append(lean);
+    }
+    // Pull together's ring (task 10.4): a dashed ring round the children's dog whose turn it is, with that team's mark over it.
+    // Leo is Blue's (★) and the friend Yellow's (●). Both are drawn and pose() turns one on, so no scene is drawn again for a turn.
+    let rings = null;
+    if (plan.pull) {
+      rings = {};
+      for (const side of G.DUO_SIDES) {
+        const d = plan.dogs.blue[side === "blue" ? 0 : 1], cx = d.x + d.w / 2, ry = d.h * 0.6;
+        const ring = make("ellipse", { cx, cy: d.y + d.h * 0.52, rx: d.w * 0.58, ry }, "tug-ring");
+        const mark = make("text", { x: cx, y: d.y + d.h * 0.52 - ry - 2, "text-anchor": "middle", "font-size": d.h * 0.3 }, "tug-ring-mark " + side);
+        mark.textContent = DUO_MARKS[side];
+        rings[side] = { ring, mark };
+        pull.append(ring, mark);
+      }
     }
     // The ribbon is drawn with its knot at (0, 0) of its group, which is moved to the rope's middle and swung about it.
     const ribbonAt = make("g", {}, "tug-ribbon-at"), ribbon = make("g", {}, "tug-ribbon");
@@ -11149,7 +11365,7 @@
       pull.append(dust[side], splash[side]);
     }
     svg.replaceChildren(...parts);
-    return { pull, puddle, ripple, rope, dogs, ribbonAt, ribbon, dust, splash };
+    return { pull, puddle, ripple, rope, dogs, ribbonAt, ribbon, dust, splash, coil, rings };
   }
 
   /**
@@ -11180,7 +11396,7 @@
     let plan = null, parts = null, drawnW = 0, drawnH = 0, draws = 0;
     let state = { phase: "rest", pos: 0, lines: G.TUG_STEPS, helpers: { blue: 0, yellow: 0 } };
     function draw(w, h) {
-      plan = G.tugScenePlan(w, h, state.helpers, own);
+      plan = own && own.pull ? G.pmPullPlan(w, h) : G.tugScenePlan(w, h, state.helpers, own);   // own.pull: Pull together's scene (task 10.4)
       parts = tugSceneArt(svg, plan);
       draws += 1;
       pose(true);
@@ -11188,8 +11404,23 @@
     /** Every part where the state says. With `now`, the class tug-now turns the glides off until it is all in place. */
     function pose(now) {
       if (!plan) return;
-      const p = G.tugScenePose(plan, state);
-      svg.setAttribute("class", "tug-scene tug-" + state.phase + (now ? " tug-now" : ""));
+      const p = plan.pull ? G.pmPullPose(plan, state) : G.tugScenePose(plan, state);
+      svg.setAttribute("class", "tug-scene tug-" + state.phase + (plan.pull ? " tug-pulls" : "") + (now ? " tug-now" : ""));
+      if (plan.pull) {
+        // Only the park's dogs move: each is its own group, and its dust and drops go with it. The rope is one path through every mouth.
+        for (const side of G.DUO_SIDES) {
+          p.dogs[side].forEach((d, i) => { parts.dogs[side][i].style.transform = "translate(" + p.dx[side] + "px, " + d.drop + "px) rotate(" + d.deg + "deg)"; });
+          parts.dust[side].style.transform = parts.splash[side].style.transform = "translateX(" + p.dx[side] + "px)";
+        }
+        parts.coil.forEach((loop, j) => loop.classList.toggle("on", j < p.coil));
+        for (const side of G.DUO_SIDES) for (const part of ["ring", "mark"]) parts.rings[side][part].classList.toggle("on", state.turn === side);
+        for (const path of parts.rope) {
+          path.setAttribute("d", p.rope);
+          if (TUG_CSS_D) path.style.d = 'path("' + p.rope + '")';
+        }
+        if (now) { void svg.getBoundingClientRect(); svg.classList.remove("tug-now"); }
+        return p;
+      }
       parts.pull.style.transform = "translateX(" + p.shift + "px)";
       parts.puddle.style.transform = "scaleX(" + p.puddle + ")";
       for (const side of G.DUO_SIDES) p.dogs[side].forEach((d, i) => { parts.dogs[side][i].style.transform = "translateY(" + d.drop + "px) rotate(" + d.deg + "deg)"; });
@@ -11219,7 +11450,7 @@
      * (`won`) splashes where the losing front dog lands.
      */
     function move(side, next, won) {
-      const was = plan ? G.tugScenePose(plan, state).puddle : null;
+      const was = plan && !plan.pull ? G.tugScenePose(plan, state).puddle : null;
       if (take(next)) return redraw();
       if (!plan) return;
       const p = pose(false);

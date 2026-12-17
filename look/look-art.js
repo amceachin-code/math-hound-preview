@@ -482,6 +482,13 @@
    */
   const ARRIVED = Object.freeze({ x: 300, cut: 30, leo: 408, w: 1170, h: 300 });
   /**
+   * A place's art for a younger walk (task 9.2 of plans/329-pm-look-and-games.md: no words a child must read): `scene` with
+   * its drawings' gate left plain wood. The street a walk scrolls along asks its art only for a light and a street, so the
+   * choice has to be made here; asked for by the arrival picture alone, the gate still showed its name as Leo walked up.
+   */
+  const plainScene = (scene) => Object.assign({}, scene, { defs: (light, street) => scene.defs(light, street, true) });
+
+  /**
    * The end of a walk on a page: the layers walkStage draws, held still, with what `end` draws there. It fills its box from
    * the ground up and from the left, so a low box loses sky, and a narrow one the dogs who are furthest from Leo. look.css
    * keeps it tall enough for the sign on the gate. `plain`: the gate's board holds no name (a younger walk's end, task 9.2 of
@@ -2533,7 +2540,7 @@
     wake: HOUSE,
     longDogs: LONG_DOGS.longDogs, dashBadge: LONG_DOGS.badge,
     movie: MOVIE.movie, moviePlaces: MOVIE.PLACES, movieDrawn: MOVIE.DRAWN, cushion: MOVIE.cushion, movieTick: MOVIE.tick, movieGoal: MOVIE.goal,
-    clearer, CLEARER, arrived, ARRIVED,
+    clearer, CLEARER, arrived, ARRIVED, plainScene,
     spots: ADVENTURES,
     home: HOME_PARTS,
     map: MAP,
@@ -2622,6 +2629,15 @@
       ? '<circle r="62" fill="#cdbe96"/><circle r="56.5" fill="#f9ecc9"/><text class="look-capnum" text-anchor="middle" dominant-baseline="central" font-size="' + [73, 61, 48, 37][Math.min(4, String(face).length) - 1] + '">' + face + "</text>"
       : '<circle r="62" fill="#cdbe96"/><svg x="-62" y="-62" width="124" height="124" viewBox="0 0 280 280">' + (Object.prototype.hasOwnProperty.call(TAG_PICTURES, face) ? TAG_PICTURES[face] : "") + "</svg>") +
       '<circle r="62.9" fill="none" stroke="' + INK + '" stroke-width="1.75"/>'),
+    /**
+     * Pull together's picture on its key on the younger Games page (task 10.2 of plans/329-pm-look-and-games.md), as round 1
+     * drew it (p9-key): the rope with its red middle mark, and the team's two marks on sticks, ★ on blue and ● on yellow.
+     * Wider than it is tall, so it carries its own class and the look draws it 1.3 times as wide as the other pictures.
+     */
+    pull: '<svg class="look-pm-pull" viewBox="0 0 120 80" focusable="false"><path d="M8 52Q60 62 112 52" fill="none" stroke="' + INK + '" stroke-width="7" stroke-linecap="round"/>' +
+      '<path d="M8 52Q60 62 112 52" fill="none" stroke="#e6c690" stroke-width="3.5" stroke-linecap="round"/><circle cx="60" cy="58" r="7" fill="#c8483c" stroke="' + INK + '" stroke-width="2"/>' +
+      '<g transform="translate(14 14)"><circle r="13" fill="#7cc4ef" stroke="' + INK + '" stroke-width="2"/><path d="M0-7l2 5h5l-4 3 2 6-5-4-5 4 2-6-4-3h5z" fill="#fff" stroke="' + INK + '" stroke-width="1"/></g>' +
+      '<g transform="translate(40 14)"><circle r="13" fill="' + YELLOW + '" stroke="' + INK + '" stroke-width="2"/><circle r="5" fill="' + INK + '"/></g><path d="M14 30v18M40 30v20" stroke="' + INK + '" stroke-width="3"/></svg>',
     /** The pictures at the end of a bar, by name: a room's bone, Balloon pop's balloon, Memory match's cards, and Tag Shuffle's tag. */
     goals: Object.freeze({
       // Tag Shuffle's: a gold tag with the Leo cap, as the drawings have it (the round's own dog is on the bar's other end).
